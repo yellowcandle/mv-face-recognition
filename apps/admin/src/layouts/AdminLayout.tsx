@@ -86,7 +86,7 @@ export function AdminLayout() {
       >
         <div className="flex flex-row items-center justify-between gap-3 px-2.5 lg:items-start">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="truncate font-kai text-[16px] font-bold leading-tight text-carbon-deep">
+            <span className="truncate font-serif text-[16px] font-bold leading-tight text-carbon-deep">
               MV Face Recognition
             </span>
             <span className="font-kai text-[12px] leading-tight text-ink-muted">後台 · 存根</span>

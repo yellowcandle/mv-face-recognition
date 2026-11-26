@@ -91,7 +91,7 @@ function MvCard({
     <Card padding="lg" className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-1">
         <span className="font-kai text-[12px] text-carbon-soft">{artist}</span>
-        <h2 className="font-kai text-[24px] leading-tight text-carbon-deep">{short}</h2>
+        <h2 className="font-serif text-[26px] font-semibold leading-tight text-carbon-deep">{short}</h2>
         <span className="font-kai text-[13px] text-ink-muted">《{song}》</span>
       </div>
 

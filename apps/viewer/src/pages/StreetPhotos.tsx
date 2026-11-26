@@ -128,7 +128,7 @@ export function StreetPhotos() {
             this group is. Answer that first, then route them into the site proper. */}
         <div className="flex flex-col gap-3 rounded-md border border-stamp/40 bg-stamp/5 p-4 sm:p-5">
           <span className="font-kai text-[13px] font-bold tracking-wide text-stamp">答案</span>
-          <p className="font-kai text-[18px] leading-snug text-carbon-deep sm:text-[28px]">
+          <p className="font-serif text-[18px] leading-snug text-carbon-deep sm:text-[28px]">
             銅鑼灣那一班「疑似女團」，是《全民造星 IV》的參賽者。
           </p>
           <p className="max-w-[68ch] font-kai text-[14px] leading-relaxed text-carbon">
@@ -201,7 +201,7 @@ export function StreetPhotos() {
                 {bestCandidate.image.key === 'a' ? '一 · 過路' : '二 · 排隊'} 第{' '}
                 {bestCandidate.face.i} 個框
               </span>
-              <span className="font-kai text-[18px] leading-tight text-carbon-deep">
+              <span className="font-serif text-[20px] leading-tight text-carbon-deep">
                 {bestCandidate.face.candidate.name}
               </span>
               <span className="font-kai text-[14px] text-carbon">
@@ -306,7 +306,7 @@ export function StreetPhotos() {
         </Card>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-kai text-[18px] leading-tight text-carbon-deep">另一張：正面合照</h2>
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">另一張：正面合照</h2>
 
           <div className="flex max-w-[76ch] flex-col gap-1 border-l-2 border-carbon-deep/20 pl-3">
             <a
@@ -449,7 +449,7 @@ export function StreetPhotos() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-kai text-[18px] leading-tight text-carbon-deep">
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">
             同一個 project · 兩段街拍片
           </h2>
 
@@ -588,7 +588,7 @@ export function StreetPhotos() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-kai text-[18px] leading-tight text-carbon-deep">帖文下的回覆</h2>
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">帖文下的回覆</h2>
 
           <p className="max-w-[76ch] font-kai text-[14px] leading-relaxed text-carbon">
             @zisha_1001 的原帖有 63 個回覆，未登入只能看到最前面五個。網民猜的團大致有三類：造星
@@ -630,7 +630,7 @@ export function StreetPhotos() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-kai text-[18px] leading-tight text-carbon-deep">人手 vs 機器</h2>
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">人手 vs 機器</h2>
 
           <p className="max-w-[76ch] font-kai text-[14px] leading-relaxed text-carbon">
             拿觀眾靠眼認出來的九位去對過馬路和排隊那兩張 1085 px
@@ -748,7 +748,7 @@ export function StreetPhotos() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-kai text-[18px] leading-tight text-carbon-deep">
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">
             同一張相、三個解像度
           </h2>
 
@@ -868,7 +868,7 @@ export function StreetPhotos() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-kai text-[18px] leading-tight text-carbon-deep">門檻的代價</h2>
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">門檻的代價</h2>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>

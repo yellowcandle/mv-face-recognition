@@ -184,9 +184,13 @@ files a name against a timestamp, and a radio dedication slip is that object. Th
 stub. Values live in the CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css`) and in
 `apps/*/.impeccable/surfaces/`; designs are in `webui.pen` (gitignored).
 
-- Type: `LXGW WenKai TC` for text, `JetBrains Mono` for figures. Weight 400; 700 for active states,
-  the primary button and the wordmark. Sizes 12, 13, 14, 15, 18, 28, 32 px (wordmark 16 px).
-  Nothing under 12 px.
+- Type: `Noto Serif TC` for page titles and record names, `Noto Sans TC` for UI text and
+  metadata, `JetBrains Mono` for figures. Weight 400; 600/700 for titles, active states, the
+  primary button and the wordmark. Sizes 12, 13, 14, 15, 18, 20, 26, 32 px (wordmark 17 px).
+  Nothing under 12 px. The legacy `font-kai` utility resolves to the UI sans; a calligraphic Kai
+  is retired and must not come back.
+- Ground is paper-white (`#fbfbf9`), ink is near-black, and `stamp` vermilion is the only accent.
+  No cream or yellow wash; the carbon-copy blue is gone from text.
 - Muted text uses ink-muted, not the `--color-ledger` token, which fails contrast on paper.
 - Radii: 6 px on controls, 4 px on faces, 2 px on stamps. No shadows except modals. Flat 1 px rules.
 - A band is a stamp, not a colour: `bandFor()` maps to 清楚 / 尚可 / 存疑. Tones live on

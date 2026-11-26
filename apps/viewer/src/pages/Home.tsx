@@ -77,7 +77,7 @@ export function Home() {
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate font-kai text-[18px] leading-tight text-carbon-deep">
+                    <span className="truncate font-serif text-[19px] leading-tight text-carbon-deep">
                       {videoShortName(video.name)}
                     </span>
                     {subtitle ? (
@@ -103,7 +103,7 @@ export function Home() {
           >
             <span className="font-mono text-[13px] tabular-nums text-carbon-soft">＋</span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate font-kai text-[18px] leading-tight text-carbon-deep">
+              <span className="truncate font-serif text-[19px] leading-tight text-carbon-deep">
                 其他 MV
               </span>
               <span className="truncate font-kai text-[13px] text-ink-muted">失眠時 · 三分甜</span>
@@ -137,7 +137,7 @@ export function Home() {
       {regulars.length > 0 && (
         <section className="flex flex-col gap-4">
           <div className="flex flex-row items-end justify-between">
-            <h2 className="font-kai text-[18px] font-normal text-carbon-deep">常駐面孔</h2>
+            <h2 className="font-serif text-[20px] font-normal text-carbon-deep">常駐面孔</h2>
             <span className="font-kai text-[12px] text-ink-muted">全部影片合計出場最多</span>
           </div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
@@ -164,7 +164,7 @@ export function Home() {
                   ) : null}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate font-kai text-[18px] leading-tight text-carbon-deep">
+                  <span className="truncate font-serif text-[19px] leading-tight text-carbon-deep">
                     {c.nickname || c.name}
                   </span>
                   <span className="truncate font-kai text-[13px] tabular-nums text-carbon-soft">

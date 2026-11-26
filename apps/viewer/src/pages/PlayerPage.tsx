@@ -304,7 +304,7 @@ export function PlayerPage() {
         </div>
 
         <div className="flex flex-col">
-          <h2 className="border-b border-carbon-deep/33 pb-2 font-kai text-[18px] font-normal text-carbon-deep">
+          <h2 className="border-b border-carbon-deep/33 pb-2 font-serif text-[20px] font-normal text-carbon-deep">
             待播
           </h2>
           {queue.map((entry) => (
