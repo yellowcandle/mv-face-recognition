@@ -96,6 +96,19 @@ export function Home() {
               );
             })
           )}
+
+          <Link
+            to="/mvs"
+            className="flex h-[72px] flex-row items-center gap-4 border-b border-carbon-deep/13 transition-colors hover:bg-tint"
+          >
+            <span className="font-mono text-[13px] tabular-nums text-carbon-soft">＋</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate font-kai text-[18px] leading-tight text-carbon-deep">
+                其他 MV
+              </span>
+              <span className="truncate font-kai text-[13px] text-ink-muted">失眠時 · 三分甜</span>
+            </span>
+          </Link>
         </div>
 
         <aside className="flex shrink-0 flex-col gap-3 lg:w-[360px]">
