@@ -137,8 +137,7 @@ export function StreetPhotos() {
             出道，本來就是造星 IV 出來的。
           </p>
           <p className="max-w-[68ch] font-kai text-[14px] leading-relaxed text-carbon">
-            這個站平時用來逐格辨識《前傳》三部曲等 MV，每個偵測框會對過 {REFERENCE_COUNT}{' '}
-            個參考向量。這一頁把兩張路人街拍、樓主後來貼的正面合照，加上當晚拍成的 23
+            這個站平時用來逐格辨識《前傳》三部曲等 MV，每個偵測框會對過每位參賽者的整組參考向量。這一頁把兩張路人街拍、樓主後來貼的正面合照，加上當晚拍成的 23
             秒短片一併跑過，看看同一班人換了畫面之後分別有多大。
           </p>
           {/* Real links, not buttons: a funnel's exits must open in a new tab and be crawlable. */}
