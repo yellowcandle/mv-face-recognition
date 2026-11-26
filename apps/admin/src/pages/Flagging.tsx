@@ -489,9 +489,38 @@ export function Flagging() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-4 py-14 text-center sm:px-5">
-            <div className="font-kai text-[15px] text-carbon-deep">這一疊是空的</div>
+            <div className="font-serif text-[20px] text-carbon-deep">這一疊是空的</div>
             <div className="mt-1 font-kai text-[13px] text-ink-muted">
-              沒有符合目前條件的待核紀錄。
+              {statusFilter === 'pending' && flaggedFaces.length > 0
+                ? '沒有待核紀錄。其他狀態仍有紀錄可以查看。'
+                : '沒有符合目前條件的待核紀錄。'}
+            </div>
+            <div className="mt-5 flex flex-row flex-wrap justify-center gap-2">
+              {statusFilter !== 'all' && flaggedFaces.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setVideoFilter('');
+                    setBandFilter('all');
+                  }}
+                  className="h-9 rounded-md border border-stamp px-3 font-kai text-[13px] text-stamp hover:bg-stamp/5 max-sm:h-11"
+                >
+                  看全部 {flaggedFaces.length} 張
+                </button>
+              ) : null}
+              {videoFilter !== '' || bandFilter !== 'all' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoFilter('');
+                    setBandFilter('all');
+                  }}
+                  className="h-9 rounded-md border border-carbon-deep/33 px-3 font-kai text-[13px] text-carbon-soft hover:bg-tint max-sm:h-11"
+                >
+                  清除篩選
+                </button>
+              ) : null}
             </div>
           </div>
         ) : (
@@ -535,10 +564,16 @@ export function Flagging() {
                       }
                     }
                   }}
-                  className={`group flex h-16 shrink-0 cursor-pointer flex-row items-center gap-2.5 rounded-md px-2 ${
+                  className={`group relative flex h-16 shrink-0 cursor-pointer flex-row items-center gap-2.5 rounded-md px-2 ${
                     isFocused ? 'bg-tint' : 'hover:bg-tint/50'
                   }`}
                 >
+                  {isFocused ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-2 left-0 top-2 w-[2px] bg-stamp"
+                    />
+                  ) : null}
                   <input
                     type="checkbox"
                     checked={selected.has(face.id)}
@@ -837,27 +872,39 @@ export function Flagging() {
               </div>
             )}
 
-            <div className="flex shrink-0 flex-row flex-wrap items-center gap-2">
-              <Button
-                className="max-sm:h-11"
-                variant="primary"
-                keycap="1"
-                disabled={focused.status !== 'pending'}
-                onClick={() => void applyStatus(focused.id, 'accepted')}
-              >
-                蓋印確認
-              </Button>
-              <Button
-                className="max-sm:h-11"
-                keycap="2"
-                disabled={focused.status !== 'pending'}
-                onClick={() => rejectOne(focused.id)}
-              >
-                作廢
-              </Button>
-              <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>
-                改派給…
-              </Button>
+            <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 border-t border-carbon-deep/13 pt-3">
+              {focused.status === 'pending' ? (
+                <>
+                  <Button
+                    className="max-sm:h-11"
+                    variant="primary"
+                    keycap="1"
+                    onClick={() => void applyStatus(focused.id, 'accepted')}
+                  >
+                    蓋印確認
+                  </Button>
+                  <Button
+                    className="max-sm:h-11"
+                    keycap="2"
+                    onClick={() => rejectOne(focused.id)}
+                  >
+                    作廢
+                  </Button>
+                  <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>
+                    改派給…
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Stamp tilt>{STATUS_WORD[focused.status]}</Stamp>
+                  <span className="font-kai text-[13px] text-ink-muted">
+                    {focused.status === 'accepted' ? '這張已核對。' : '這張已作廢。'}
+                  </span>
+                  <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>
+                    改派給…
+                  </Button>
+                </>
+              )}
               <span className="flex-1" />
               <Button className="max-sm:h-11" variant="ghost" keycap="↓" onClick={goNext}>
                 下一張
