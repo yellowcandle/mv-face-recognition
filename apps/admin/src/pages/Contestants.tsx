@@ -267,7 +267,7 @@ export function Contestants() {
                 />
               </div>
               <div className="flex min-w-0 flex-col items-start gap-1.5">
-                <h2 className="break-words font-kai text-[32px] font-normal leading-tight text-carbon-deep">
+                <h2 className="break-words font-serif text-[32px] font-semibold leading-tight text-carbon-deep">
                   {selectedContestant.nickname}
                 </h2>
                 <span className="font-kai text-[14px] text-carbon-soft">

@@ -648,7 +648,7 @@ export function Flagging() {
             <div className="flex shrink-0 flex-col gap-1">
               <div className="flex flex-row flex-wrap items-end justify-between gap-x-6 gap-y-1">
                 <div className="flex min-w-0 flex-row items-end gap-2.5">
-                  <h2 className="truncate font-kai text-[32px] font-normal leading-tight text-carbon-deep">
+                  <h2 className="truncate font-serif text-[32px] font-semibold leading-tight text-carbon-deep">
                     {focusedContestant?.nickname ?? `#${focused.contestant_id}`}
                   </h2>
                   <span className="shrink-0 pb-1 font-kai text-[14px] text-carbon-soft">

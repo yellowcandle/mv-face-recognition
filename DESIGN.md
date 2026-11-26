@@ -186,7 +186,7 @@ stub. Values live in the CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css
 
 - Type: `Noto Serif TC` for page titles and record names, `Noto Sans TC` for UI text and
   metadata, `JetBrains Mono` for figures. Weight 400; 600/700 for titles, active states, the
-  primary button and the wordmark. Sizes 12, 13, 14, 15, 18, 20, 26, 32 px (wordmark 17 px).
+  primary button and the wordmark. Sizes 12, 13, 14, 15, 18, 19, 20, 26, 28, 32 px (wordmark 17 px).
   Nothing under 12 px. The legacy `font-kai` utility resolves to the UI sans; a calligraphic Kai
   is retired and must not come back.
 - Ground is paper-white (`#fbfbf9`), ink is near-black, and `stamp` vermilion is the only accent.
