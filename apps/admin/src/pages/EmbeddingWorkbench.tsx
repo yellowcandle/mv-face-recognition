@@ -30,10 +30,10 @@ const tabs: { id: Tab; label: string }[] = [
 
 const QUALITIES = ['good', 'weak', 'missing'] as const;
 
-const QUALITY_CELL: Record<Contestant['quality'], string> = {
-  good: 'border-transparent',
-  weak: 'border-carbon-deep/33',
-  missing: 'border-stamp',
+const QUALITY_BAR: Record<Contestant['quality'], string> = {
+  good: 'border-l-transparent',
+  weak: 'border-l-ink-muted',
+  missing: 'border-l-stamp',
 };
 const QUALITY_SWATCH: Record<Contestant['quality'], string> = {
   good: 'bg-carbon',
@@ -565,7 +565,7 @@ export function EmbeddingWorkbench() {
               </div>
 
               <div className="flex flex-row flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                <h2 className="font-kai text-[18px] font-normal text-carbon-deep">參賽者</h2>
+                <h2 className="font-serif text-[20px] font-normal text-carbon-deep">參賽者</h2>
                 <div className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1 font-kai text-[12px] text-carbon-soft">
                   {QUALITIES.map((q) => (
                     <span key={q} className="flex flex-row items-center gap-1.5">
@@ -581,7 +581,7 @@ export function EmbeddingWorkbench() {
                   <button
                     key={c.id}
                     type="button"
-                    className={`flex h-[51px] min-w-0 cursor-pointer flex-row items-center gap-2 rounded border p-1 text-left hover:bg-tint ${QUALITY_CELL[c.quality]}`}
+                    className={`flex h-[51px] min-w-0 cursor-pointer flex-row items-center gap-2 border-l-2 px-2 py-1 text-left hover:bg-tint ${QUALITY_BAR[c.quality]}`}
                     title={`${c.avg_match_score.toFixed(4)} 餘弦平均`}
                     aria-label={`#${c.id} ${c.nickname}，${QUALITY_WORD[c.quality]}，查看詳情`}
                     onClick={() => selectContestantForDetail(c)}
@@ -597,17 +597,11 @@ export function EmbeddingWorkbench() {
                       </span>
                       <span className="flex flex-row justify-between gap-1 text-[12px] leading-tight">
                         <span className="font-mono tabular-nums text-ink-muted">#{c.id}</span>
-                        {c.quality === 'good' ? (
+                        {c.quality === 'missing' ? (
+                          <span className="font-kai text-stamp">{QUALITY_WORD.missing}</span>
+                        ) : (
                           <span className="font-mono tabular-nums text-carbon-soft">
                             {c.avg_match_score.toFixed(2)}
-                          </span>
-                        ) : (
-                          <span
-                            className={`font-kai ${
-                              c.quality === 'missing' ? 'text-stamp' : 'text-ink-muted'
-                            }`}
-                          >
-                            {QUALITY_WORD[c.quality]}
                           </span>
                         )}
                       </span>
@@ -632,7 +626,7 @@ export function EmbeddingWorkbench() {
                     <ArrowLeft aria-hidden className="size-4" />
                     返回
                   </Button>
-                  <h2 className="min-w-0 flex-1 truncate font-kai text-[18px] font-normal text-carbon-deep">
+                  <h2 className="min-w-0 flex-1 truncate font-serif text-[24px] font-semibold text-carbon-deep">
                     <span className="font-mono tabular-nums">#{selectedContestant.id}</span>{' '}
                     {selectedContestant.name}
                   </h2>
@@ -658,7 +652,7 @@ export function EmbeddingWorkbench() {
                 <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
                   <div className="flex w-full shrink-0 flex-col gap-5 max-lg:order-last lg:w-[340px]">
                     <section className="flex flex-col gap-2">
-                      <h3 className="font-kai text-[18px] font-normal text-carbon-deep">
+                      <h3 className="font-serif text-[18px] font-normal text-carbon-deep">
                         參考來源
                       </h3>
                       <div className="flex flex-row gap-3">
@@ -685,7 +679,7 @@ export function EmbeddingWorkbench() {
                       </div>
                     </section>
                     <section className="flex flex-col gap-2">
-                      <h3 className="font-kai text-[18px] font-normal text-carbon-deep">統計</h3>
+                      <h3 className="font-serif text-[18px] font-normal text-carbon-deep">統計</h3>
                       <dl className="flex flex-col">
                         <StatRow
                           label="平均配對分數"
@@ -706,7 +700,7 @@ export function EmbeddingWorkbench() {
 
                   <section className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="flex flex-row items-end justify-between gap-3">
-                      <h3 className="font-kai text-[18px] font-normal text-carbon-deep">
+                      <h3 className="font-serif text-[18px] font-normal text-carbon-deep">
                         影片中偵測到的臉
                       </h3>
                       {detectionsLoading ? (
@@ -799,7 +793,7 @@ export function EmbeddingWorkbench() {
             ) : similarityData ? (
               <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
                 <section className="flex min-w-0 shrink-0 flex-col gap-2">
-                  <h2 className="font-kai text-[18px] font-normal text-carbon-deep">
+                  <h2 className="font-serif text-[20px] font-normal text-carbon-deep">
                     參賽者兩兩相似度（{similarityData.stats.contestant_count} ×{' '}
                     {similarityData.stats.contestant_count}）
                   </h2>
@@ -853,7 +847,7 @@ export function EmbeddingWorkbench() {
                 </section>
 
                 <section className="flex min-w-0 flex-1 flex-col gap-2">
-                  <h2 className="font-kai text-[18px] font-normal text-carbon-deep">
+                  <h2 className="font-serif text-[20px] font-normal text-carbon-deep">
                     最易混淆的配對
                   </h2>
                   <div className="flex flex-col">
@@ -904,7 +898,7 @@ export function EmbeddingWorkbench() {
           {/* 未配對 */}
           {activeTab === 'unmatched' && (
             <div className="py-12 text-center font-kai">
-              <h2 className="mb-2 text-[18px] font-normal text-carbon-deep">未配對的臉</h2>
+              <h2 className="mb-2 font-serif text-[20px] font-normal text-carbon-deep">未配對的臉</h2>
               <p className="text-[14px] text-carbon-soft">
                 執行分群流程（第五階段）後，未能辨識的臉會分群顯示在這裡。
               </p>
