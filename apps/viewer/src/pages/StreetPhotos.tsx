@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Card, Masthead, Stamp, bandFor, buttonClasses } from '@mv/shared';
+import { Masthead, Stamp, bandFor, buttonClasses } from '@mv/shared';
 import {
   CONTESTANT_COUNT,
   CUTOFF_SWEEP,
@@ -41,7 +41,9 @@ import {
  * The worker serves this exact string in the `/street` document head (`ROUTE_HEADS`) so a shared
  * link unfurls with it; the browser tab must not contradict what the link promised.
  */
-const CELL = 'border-b border-carbon-deep/13 px-2 py-1.5 text-left align-baseline';
+const CELL_BASE = 'border-b border-carbon-deep/13 px-2 py-1.5 text-left first:pl-0 last:pr-0';
+const CELL = `${CELL_BASE} align-baseline`;
+const HEAD_CELL = 'border-b border-carbon-deep/33 px-2 py-1.5 text-left align-baseline first:pl-0 last:pr-0';
 const NUM = 'font-mono text-[13px] tabular-nums';
 
 function Figure({ image }: { image: StreetImage }) {
@@ -121,12 +123,11 @@ export function StreetPhotos() {
       <div className="flex flex-col gap-6 px-4 pb-10 pt-6 sm:px-14 sm:pt-8">
         <Masthead title="街拍" hint="街拍、正面合照與 23 秒原片 · 同一套管線逐格試跑">
           <span className="font-mono text-[12px] tabular-nums">2026-11-15</span>
-          <Stamp tone="muted">唯讀</Stamp>
         </Masthead>
 
         {/* Arrival block: most readers come from a link on the original Threads post, asking what
             this group is. Answer that first, then route them into the site proper. */}
-        <div className="flex flex-col gap-3 rounded-md border border-stamp/40 bg-stamp/5 p-4 sm:p-5">
+        <div className="flex flex-col gap-3 border-l border-carbon-deep/33 bg-tint/50 py-4 pl-5 pr-4">
           <span className="font-kai text-[13px] font-bold tracking-wide text-stamp">答案</span>
           <p className="font-serif text-[18px] leading-snug text-carbon-deep sm:text-[28px]">
             銅鑼灣那一班「疑似女團」，是《全民造星 IV》的參賽者。
@@ -195,7 +196,7 @@ export function StreetPhotos() {
         </p>
 
         {bestCandidate?.face.candidate && (
-          <Card padding="md" className="flex max-w-[68ch] flex-col gap-2 border-stamp/40">
+          <div className="flex max-w-[68ch] flex-col gap-2 border-l border-carbon-deep/33 py-1 pl-4">
             <div className="flex flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-kai text-[13px] text-carbon-soft">
                 {bestCandidate.image.key === 'a' ? '一 · 過路' : '二 · 排隊'} 第{' '}
@@ -224,7 +225,7 @@ export function StreetPhotos() {
               {((CUTOFF_SWEEP.find((r) => r.cutoff === JOB_THRESHOLD)?.rate ?? 0) * 100).toFixed(0)}
               % 錯配率）。
             </span>
-          </Card>
+          </div>
         )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -233,35 +234,35 @@ export function StreetPhotos() {
           ))}
         </div>
 
-        <Card padding="none" className="overflow-x-auto">
+        <div className="overflow-x-auto border-t border-carbon-deep/33">
           <table className="w-full min-w-[600px] border-collapse">
-            <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+            <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
               逐框判讀 · 1085 px 截圖 · det_size 640 · 餘弦為原始 cosine · 只有過檻的框列候選
             </caption>
             <thead>
               <tr className="font-kai text-[12px] text-ink-muted">
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   圖
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   #
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   框（像素）
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   偵測分
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   最高餘弦
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   次高
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   相差
                 </th>
-                <th scope="col" className={CELL}>
+                <th scope="col" className={HEAD_CELL}>
                   候選
                 </th>
               </tr>
@@ -303,7 +304,7 @@ export function StreetPhotos() {
               )}
             </tbody>
           </table>
-        </Card>
+        </div>
 
         <div className="flex flex-col gap-4">
           <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">另一張：正面合照</h2>
@@ -367,26 +368,26 @@ export function StreetPhotos() {
             })}
           </figure>
 
-          <Card padding="none" className="max-w-[720px] overflow-x-auto">
+          <div className="max-w-[720px] overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 正面合照 · 逐臉最高餘弦（{POSED_FRAME.width}×{POSED_FRAME.height}，det_size 640）
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     #
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     框（像素）
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     最高餘弦
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     最佳候選
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     判定
                   </th>
                 </tr>
@@ -419,7 +420,7 @@ export function StreetPhotos() {
                 ))}
               </tbody>
             </table>
-          </Card>
+          </div>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>
@@ -488,28 +489,28 @@ export function StreetPhotos() {
             。第二段人數少但過檻次數更多，因為它幾乎全程正面排排企。
           </p>
 
-          <Card padding="none" className="max-w-[760px] overflow-x-auto">
+          <div className="max-w-[760px] overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 兩段片逐位統計 · 過檻次數與最高餘弦
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     編號
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     暱稱
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     帳號
                   </th>
                   {VIDEO_ROUNDS.map((round) => (
-                    <th key={round.key} scope="col" className={CELL}>
+                    <th key={round.key} scope="col" className={HEAD_CELL}>
                       {round.key === 'round-one' ? '一 · 次數' : '二 · 次數'}
                     </th>
                   ))}
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     最佳
                   </th>
                 </tr>
@@ -560,7 +561,7 @@ export function StreetPhotos() {
                 })()}
               </tbody>
             </table>
-          </Card>
+          </div>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>
@@ -640,32 +641,32 @@ export function StreetPhotos() {
             <span className="font-mono tabular-nums">{ROSTER_NOISE.p90.toFixed(3)}</span>）。
           </p>
 
-          <Card padding="none" className="overflow-x-auto">
+          <div className="overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full min-w-[640px] border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 看過節目的人認得的參賽者 · 對 {TOTALS.faces} 個框的最高餘弦（1085 px 截圖，同一輪）
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     編號
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     暱稱
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     姓名
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     最高餘弦
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     排名
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     出分框
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     高於雜訊
                   </th>
                 </tr>
@@ -702,7 +703,7 @@ export function StreetPhotos() {
                 ))}
               </tbody>
             </table>
-          </Card>
+          </div>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>
@@ -759,22 +760,22 @@ export function StreetPhotos() {
             像素，三個版本各自偵測並重跑：
           </p>
 
-          <Card padding="none" className="max-w-[640px] overflow-x-auto">
+          <div className="max-w-[640px] overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 同一張相 · 最高餘弦（三邊都以 det_size 640 偵測）
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     參賽者
                   </th>
                   {RESOLUTION_LADDER.frames.map((frame) => (
-                    <th key={frame.label} scope="col" className={CELL}>
+                    <th key={frame.label} scope="col" className={HEAD_CELL}>
                       {frame.label}
                     </th>
                   ))}
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     擺幅
                   </th>
                 </tr>
@@ -802,7 +803,7 @@ export function StreetPhotos() {
                 ))}
               </tbody>
             </table>
-          </Card>
+          </div>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>
@@ -828,26 +829,26 @@ export function StreetPhotos() {
             </p>
           </div>
 
-          <Card padding="none" className="max-w-[560px] overflow-x-auto">
+          <div className="max-w-[560px] overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 帖文三張相 · 拿到的解像度與結果
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     相片
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     取得解像度
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     人臉
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     臉闊
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     最高餘弦
                   </th>
                 </tr>
@@ -864,7 +865,7 @@ export function StreetPhotos() {
                 ))}
               </tbody>
             </table>
-          </Card>
+          </div>
         </div>
 
         <div className="flex flex-col gap-4">
@@ -877,23 +878,23 @@ export function StreetPhotos() {
             </p>
           </div>
 
-          <Card padding="none" className="max-w-[560px] overflow-x-auto">
+          <div className="max-w-[560px] overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 門檻 vs 假配對率 · {REFERENCE_COUNT} 個參考向量
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     門檻
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     錯配陌生人
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     本批過檻
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     相對
                   </th>
                 </tr>
@@ -930,20 +931,22 @@ export function StreetPhotos() {
                           ).length
                         }
                       </td>
-                      <td className={`${CELL} flex flex-col justify-center`}>
-                        <span
-                          aria-hidden="true"
-                          className="block h-[6px] rounded-xs bg-carbon-deep/25"
-                          style={{ width: `${Math.min(100, row.rate * 100)}%` }}
-                        />
-                        <span className="sr-only">{(row.rate * 100).toFixed(1)}%</span>
+                      <td className={`${CELL_BASE} align-middle`}>
+                        <div className="flex items-center">
+                          <span
+                            aria-hidden="true"
+                            className="block h-[6px] rounded-xs bg-carbon-deep/25"
+                            style={{ width: `${Math.min(100, row.rate * 100)}%` }}
+                          />
+                          <span className="sr-only">{(row.rate * 100).toFixed(1)}%</span>
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </Card>
+          </div>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>
@@ -977,23 +980,23 @@ export function StreetPhotos() {
             </p>
           </div>
 
-          <Card padding="none" className="max-w-[560px] overflow-x-auto">
+          <div className="max-w-[560px] overflow-x-auto border-t border-carbon-deep/33">
             <table className="w-full border-collapse">
-              <caption className="px-3 py-2 text-left font-kai text-[13px] text-carbon-soft">
+              <caption className="py-2 text-left font-kai text-[13px] text-carbon-soft">
                 同一張臉降採樣後的自相似度 · 9 張臉取平均
               </caption>
               <thead>
                 <tr className="font-kai text-[12px] text-ink-muted">
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     臉高
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     平均餘弦
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     最差
                   </th>
-                  <th scope="col" className={CELL}>
+                  <th scope="col" className={HEAD_CELL}>
                     餘弦相對原生
                   </th>
                 </tr>
@@ -1004,19 +1007,21 @@ export function StreetPhotos() {
                     <td className={`${CELL} ${NUM} text-carbon-deep`}>{r.height} px</td>
                     <td className={`${CELL} ${NUM} text-carbon`}>{r.mean.toFixed(3)}</td>
                     <td className={`${CELL} ${NUM} text-ink-muted`}>{r.min.toFixed(3)}</td>
-                    <td className={`${CELL} flex flex-col justify-center`}>
-                      <span
-                        aria-hidden="true"
-                        className="block h-[6px] rounded-xs bg-carbon-deep/25"
-                        style={{ width: `${Math.max(0, (r.mean - 0.5) / 0.5) * 100}%` }}
-                      />
-                      <span className="sr-only">{r.mean.toFixed(3)}</span>
+                    <td className={`${CELL_BASE} align-middle`}>
+                      <div className="flex items-center">
+                        <span
+                          aria-hidden="true"
+                          className="block h-[6px] rounded-xs bg-carbon-deep/25"
+                          style={{ width: `${Math.max(0, (r.mean - 0.5) / 0.5) * 100}%` }}
+                        />
+                        <span className="sr-only">{r.mean.toFixed(3)}</span>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </Card>
+          </div>
 
           <div className="flex max-w-[76ch] flex-col gap-3 font-kai text-[14px] leading-relaxed text-carbon">
             <p>
@@ -1085,7 +1090,7 @@ export function StreetPhotos() {
               @carinalxt
             </a>
             （均非《全民造星
-            IV》官方素材）。本站只為核對辨識結果而複製靜態相片，沒有其他用途；拍攝者或相中人如要移除，在原帖回覆一句即可，本頁會連相一併下架。框的位置以幀比例存，乘以顯示尺寸即為像素位置。
+            IV》官方素材）。本站只為核對辨識結果而複製靜態相片，沒有其他用途；拍攝者或相中人如要移除，在原帖回覆一句即可，本頁會連相一併下架。
           </span>
         </div>
       </div>

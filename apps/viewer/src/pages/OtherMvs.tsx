@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import {
-  Card,
   Masthead,
+  buttonClasses,
   formatMmSs,
   useContestants,
   useVideos,
@@ -40,7 +40,7 @@ export function OtherMvs() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {FEATURED.map((item) => (
-          <MvCard
+          <MvSection
             key={item.id}
             {...item}
             video={videos.find((v) => v.id === item.id)}
@@ -54,7 +54,7 @@ export function OtherMvs() {
   );
 }
 
-function MvCard({
+function MvSection({
   id,
   short,
   artist,
@@ -88,11 +88,23 @@ function MvCard({
   const unique = metadata?.processing_summary.unique_contestants ?? 0;
 
   return (
-    <Card padding="lg" className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <span className="font-kai text-[12px] text-carbon-soft">{artist}</span>
-        <h2 className="font-serif text-[26px] font-semibold leading-tight text-carbon-deep">{short}</h2>
-        <span className="font-kai text-[13px] text-ink-muted">《{song}》</span>
+    <section className="flex min-w-0 flex-col gap-4 border-t border-carbon-deep/33 pt-5">
+      <div className="flex flex-row items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="font-kai text-[12px] text-carbon-soft">{artist}</span>
+          <h2 className="font-serif text-[26px] font-semibold leading-tight text-carbon-deep">{short}</h2>
+          <span className="font-kai text-[13px] text-ink-muted">《{song}》</span>
+        </div>
+        {video ? (
+          <Link
+            to={`/player?video=${encodeURIComponent(id)}`}
+            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}
+          >
+            進入播放
+          </Link>
+        ) : (
+          <span className="shrink-0 font-kai text-[13px] text-ink-muted">未發佈</span>
+        )}
       </div>
 
       {metadata ? (
@@ -115,13 +127,13 @@ function MvCard({
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    className="h-7 w-7 shrink-0 rounded-full bg-tint object-cover object-[50%_22%]"
+                    className="h-7 w-7 shrink-0 rounded bg-tint object-cover object-[50%_22%]"
                     onError={(e) => {
                       e.currentTarget.style.visibility = 'hidden';
                     }}
                   />
                 ) : (
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint font-mono text-[11px] text-carbon-soft">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-tint font-mono text-[12px] text-carbon-soft">
                     {cid}
                   </span>
                 )}
@@ -140,30 +152,17 @@ function MvCard({
         </>
       ) : (
         <p className="font-kai text-[13px] text-ink-muted">
-          {meta.error ? `讀取失敗：${meta.error}` : '讀取緊…'}
+          {meta.error ? '暫時讀不到這首 MV 的辨識紀錄。' : '讀取緊…'}
         </p>
       )}
-
-      {video ? (
-        <Link
-          to={`/player?video=${encodeURIComponent(id)}`}
-          className="flex h-10 items-center justify-center rounded-md border border-stamp bg-stamp font-kai text-[15px] font-bold text-paper-light transition-colors hover:bg-stamp/90"
-        >
-          進入播放
-        </Link>
-      ) : (
-        <span className="flex h-10 items-center justify-center font-kai text-[13px] text-ink-muted">
-          未發佈
-        </span>
-      )}
-    </Card>
+    </section>
   );
 }
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <span className="flex flex-col gap-0.5">
-      <span className="font-kai text-[11px] text-ink-muted">{label}</span>
+      <span className="font-kai text-[12px] text-ink-muted">{label}</span>
       <span className="font-mono text-[15px] tabular-nums text-carbon-deep">{value}</span>
     </span>
   );

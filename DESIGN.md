@@ -199,7 +199,7 @@ stub. Values live in the CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css
 - States are the marks listed under Terms. 已核對 and 作廢 (human decisions) tilt; band and
   quality stamps are upright (`Stamp.tsx`).
 - Red means action, selection or missing. 偏弱 is muted.
-- The viewer is read-only: it carries a 唯讀 stamp, and `worker/tests/worker-is-read-only.test.mjs`
+- The viewer is read-only: `worker/tests/worker-is-read-only.test.mjs`
   fails on any public write.
 - 街拍 is a published report, not a product screen: two third-party street photos, every face box,
   and the measurement of why nothing clears the acceptance threshold. It is the landing page for a

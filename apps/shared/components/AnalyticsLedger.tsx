@@ -5,7 +5,7 @@ import { DetectionStamp, Stamp } from './Stamp';
 import { ledgerRows, spanPercent, type LedgerRow, type LedgerSort } from './ledgerRows';
 import { useContestants } from '../hooks/useContestants';
 import { useVideos } from '../hooks/useVideos';
-import { BAND_CUTOFFS, BAND_STAMP, bandFor, type Band } from '../lib/bands';
+import { BAND_CUTOFFS, bandFor } from '../lib/bands';
 import { portraitSrc } from '../lib/portrait';
 import { formatMmSs, videoShortName } from '../lib/format';
 import type { VideoMetadata } from '../types';
@@ -16,12 +16,6 @@ const SORTS: Array<[LedgerSort, string]> = [
   ['appearances', '出場次數'],
   ['avgMatchScore', '平均分'],
 ];
-
-const BAND_DOT: Record<Band, string> = {
-  high: 'bg-carbon',
-  medium: 'bg-stamp',
-  low: 'bg-ink-muted',
-};
 
 /** The two designs share one table; only these measures and words differ. */
 const LOOK = {
@@ -195,22 +189,15 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
       ['low', `< ${BAND_CUTOFFS.medium}`],
     ] as const
   ).map(([band, range]) => (
-    <span key={band} className={`flex items-center ${variant === 'viewer' ? 'gap-1.5' : 'gap-1'}`}>
-      {variant === 'viewer' ? <span className={`size-2 rounded-full ${BAND_DOT[band]}`} /> : null}
-      <span
-        className={`font-kai text-[12px] ${
-          variant === 'viewer' ? 'text-carbon-deep' : 'text-carbon-soft'
-        }`}
-      >
-        {BAND_STAMP[band].word}
-      </span>
+    <span key={band} className="flex items-center gap-1.5">
+      <Stamp band={band} />
       <span className="font-mono text-[12px] tabular-nums text-ink-muted">{range}</span>
     </span>
   ));
 
   return (
     <div className={`flex h-full min-h-0 flex-1 flex-col gap-4 pb-5 pt-8 ${look.root}`}>
-      <Masthead title="紀錄" hint="唯讀的辨識結果帳冊">
+      <Masthead title="紀錄" hint="逐卷出場次數與配對分數">
         <select
           aria-label="影片"
           className={look.select}
@@ -396,19 +383,15 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
             <span className="font-kai text-[12px] text-ink-muted">分級</span>
             {legend}
           </div>
-          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 font-kai text-[12px] text-ink-muted">
-            <span>分級為暫定值，依實測誤配率調整</span>
-            <span>唯讀檢視 · 所有改動在後台</span>
+          <div className="font-kai text-[12px] text-ink-muted">
+            分級為暫定值，依實測誤配率調整
           </div>
         </>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-kai text-[12px] text-ink-muted">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>分級</span>
-            {legend}
-            <span>分級為暫定值，依實測誤配率調整</span>
-          </div>
-          <span>唯讀檢視 · 所有改動在後台</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-kai text-[12px] text-ink-muted">
+          <span>分級</span>
+          {legend}
+          <span>分級為暫定值，依實測誤配率調整</span>
         </div>
       )}
     </div>
