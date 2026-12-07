@@ -122,13 +122,13 @@ export function Dashboard() {
                 ? `參考相齊全 ${summary.good}、偏弱 ${summary.weak}、缺 ${summary.missing}`
                 : '參考相覆蓋率'
             }
-            className="flex h-7 flex-row gap-0.5 max-sm:grid max-sm:h-auto max-sm:grid-cols-[repeat(48,minmax(0,1fr))] max-sm:gap-px"
+            className="flex h-2 flex-row gap-px max-sm:grid max-sm:h-auto max-sm:grid-cols-[repeat(48,minmax(0,1fr))] max-sm:gap-px"
           >
             {roster.map((c) => (
               <span
                 key={c.id}
                 title={`#${c.id} ${c.nickname} · ${QUALITY_WORD[c.quality]}`}
-                className={`min-w-0 flex-1 max-sm:h-7 ${QUALITY_FILL[c.quality]}`}
+                className={`min-w-0 flex-1 max-sm:h-2 ${QUALITY_FILL[c.quality]}`}
               />
             ))}
           </div>
@@ -151,7 +151,7 @@ export function Dashboard() {
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-row items-center justify-between pb-2">
             <div className="flex flex-row items-end gap-2 text-[18px]">
-              <h2 className="font-kai font-normal text-carbon-deep">待核紀錄</h2>
+              <h2 className="font-serif text-[20px] font-normal text-carbon-deep">待核紀錄</h2>
               <span className="font-mono tabular-nums text-stamp">{pending.length}</span>
             </div>
             <Link
@@ -217,7 +217,7 @@ export function Dashboard() {
 
         <div className="flex w-[360px] shrink-0 flex-col gap-3 max-lg:w-full">
           <div className="flex h-7 flex-row items-baseline justify-between">
-            <h2 className="font-kai text-[18px] font-normal text-carbon-deep">最近核對</h2>
+            <h2 className="font-serif text-[20px] font-normal text-carbon-deep">最近核對</h2>
             <span className="font-kai text-[12px] text-ink-muted">依標記時間排序</span>
           </div>
           {recent.length === 0 ? (

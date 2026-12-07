@@ -7,7 +7,6 @@ import {
   FaceCrop,
   FrameFace,
   Masthead,
-  Stamp,
   VideoCanvas,
   detectionWord,
   formatMmSs,
@@ -151,22 +150,12 @@ export function PlayerPage() {
           <Link
             to="/"
             aria-label="返回點唱單"
-            className="rounded-md text-ink-muted hover:text-stamp"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-tint hover:text-stamp"
           >
             <ArrowLeft size={20} aria-hidden="true" />
           </Link>
           <div className="min-w-0 flex-1">
-            <Masthead title="播放" hint="看片、人臉框與時間軸">
-              <div className="flex flex-col items-end gap-1">
-                <span className="text-carbon-soft">{video ? reelHeading(video.name) : '—'}</span>
-                <span className="flex flex-row items-end gap-2 font-mono tabular-nums">
-                  <span className="text-[18px] leading-tight text-carbon-deep">
-                    {formatMmSs(time)}
-                  </span>
-                  <span className="text-[13px] text-ink-muted">/ {formatMmSs(duration)}</span>
-                </span>
-              </div>
-            </Masthead>
+            <Masthead title="播放" hint={video ? reelHeading(video.name) : undefined} />
           </div>
         </div>
 
@@ -197,7 +186,6 @@ export function PlayerPage() {
               style={place(face.bbox)}
             >
               <div className="absolute -left-[1.5px] -top-7 flex h-6 flex-row items-center gap-1.5 whitespace-nowrap rounded-xs bg-paper-light px-1.5">
-                <span className="h-2 w-2 bg-carbon" />
                 <span className="font-kai text-[14px] leading-none text-carbon-deep">
                   {nameOf(face)}
                 </span>
@@ -274,7 +262,7 @@ export function PlayerPage() {
           ))}
           {matched.length === 0 && (
             <span className="col-span-full font-kai text-[13px] text-ink-muted">
-              這一格沒有已核對的人臉
+              這一格沒有辨識到參賽者
             </span>
           )}
         </div>
@@ -285,26 +273,35 @@ export function PlayerPage() {
             {summary?.total_faces_detected.toLocaleString('en-US') ?? '—'} · 辨識{' '}
             {summary?.total_recognitions.toLocaleString('en-US') ?? '—'}
           </span>
-          <span>
-            {[video?.id.split('-')[0] ?? '—', 'R2', rendition].filter(Boolean).join(' · ')}
-          </span>
+          {rendition ? <span>{rendition}</span> : null}
         </div>
       </div>
 
       {/* 第二聯 — the carbon copy carries the queue, never a write. */}
       <aside className="flex shrink-0 flex-col gap-4 border-t border-carbon-deep/13 bg-tint px-4 pb-5 pt-6 sm:px-6 lg:w-[330px] lg:border-l lg:border-t-0 lg:pt-8">
-        <div className="flex flex-col gap-1">
-          <span className="font-kai text-[13px] text-carbon-soft">本卷出場</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-row items-baseline justify-between">
+            <span className="font-kai text-[13px] text-carbon-soft">本卷出場</span>
+            <span className="font-mono text-[13px] tabular-nums text-ink-muted">
+              {coverage} / {total}
+            </span>
+          </div>
           <div className="flex flex-row items-end gap-2">
             <span className="font-mono text-[28px] leading-tight tabular-nums text-carbon-deep">
               {coverage}
             </span>
-            <span className="pb-1 font-kai text-[13px] text-carbon-soft">位參賽者被辨識</span>
+            <span className="pb-1 font-kai text-[13px] text-carbon-soft">位參賽者</span>
+          </div>
+          <div className="h-1 w-full rounded-full bg-carbon-deep/13">
+            <div
+              className="h-1 rounded-full bg-carbon-deep"
+              style={{ width: `${Math.min(100, (coverage / total) * 100)}%` }}
+            />
           </div>
         </div>
 
         <div className="flex flex-col">
-          <h2 className="border-b border-carbon-deep/33 pb-2 font-kai text-[18px] font-normal text-carbon-deep">
+          <h2 className="border-b border-carbon-deep/33 pb-2 font-serif text-[20px] font-normal text-carbon-deep">
             待播
           </h2>
           {queue.map((entry) => (
@@ -343,25 +340,6 @@ export function PlayerPage() {
               本片再無新的出場紀錄。
             </div>
           )}
-        </div>
-
-        <div className="mt-auto flex flex-col gap-2 border-t border-carbon-deep/13 pt-3">
-          <div className="flex flex-row items-end justify-between">
-            <span className="font-kai text-[13px] text-carbon-soft">覆蓋</span>
-            <span className="font-mono text-[13px] tabular-nums text-carbon-deep">
-              {coverage} / {total}
-            </span>
-          </div>
-          <div className="h-1 w-full rounded-full bg-carbon-deep/13">
-            <div
-              className="h-1 rounded-full bg-carbon-deep"
-              style={{ width: `${Math.min(100, (coverage / total) * 100)}%` }}
-            />
-          </div>
-          <div className="flex flex-row items-center justify-between pt-1">
-            <span className="font-kai text-[12px] text-ink-muted">唯讀檢視 · 所有改動在後台</span>
-            <Stamp tone="muted">唯讀</Stamp>
-          </div>
         </div>
       </aside>
     </div>

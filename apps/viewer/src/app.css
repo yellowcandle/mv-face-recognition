@@ -8,24 +8,25 @@
 @theme {
   --font-sans: 'Noto Sans TC', system-ui, sans-serif;
   --font-serif: 'Noto Serif TC', serif;
-  --font-kai: 'LXGW WenKai TC', 'Noto Serif TC', serif;
+  /* Legacy utility name: `font-kai` now resolves to the UI sans. No calligraphic Kai. */
+  --font-kai: 'Noto Sans TC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-paper: #f2e8bc;
-  --color-paper-light: #faf3d7;
-  --color-paper-dark: #ede3b6;
-  --color-paper-deep: #e7dbab;
-  --color-copy: #c6dae9;
-  --color-carbon: #2b2f6b;
-  --color-carbon-deep: #1f2455;
-  --color-carbon-soft: #4a4f8c;
-  --color-stamp: #ae3b2c;
-  --color-ledger: #8a857a;
+  --color-paper: #e7e7e3;
+  --color-paper-light: #fdfdfb;
+  --color-paper-dark: #e2e2de;
+  --color-paper-deep: #d7d7d2;
+  --color-copy: #d8dee2;
+  --color-carbon: #1a1b1d;
+  --color-carbon-deep: #0d0e0f;
+  --color-carbon-soft: #5b5f63;
+  --color-stamp: #a93b2b;
+  --color-ledger: #7b7e81;
 
-  /* Sharpened 存根: page ground, nav tint, and the muted ink that passes contrast on paper. */
-  --color-ground: #fbf6e3;
-  --color-tint: #f4edcf;
-  --color-ink-muted: #68645a;
+  /* Paper-white ground, near-black ink, vermilion as the only accent. */
+  --color-ground: #fbfbf9;
+  --color-tint: #f1f1ee;
+  --color-ink-muted: #6a6d70;
 }
 
 html,
@@ -43,11 +44,6 @@ body {
 ::selection {
   background: var(--color-stamp);
   color: var(--color-paper-light);
-}
-
-/* Carbon ink rules are hairlines, never borders of 2px. */
-.rule-carbon {
-  border-color: rgba(43, 47, 107, 0.45);
 }
 
 /* Visible focus for every interactive element. Controls may restyle it, never remove it. */
@@ -73,7 +69,7 @@ body {
   .field-select {
     appearance: none;
     padding-right: 2rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a4f8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5f63' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.5rem center;
     background-size: 1rem;

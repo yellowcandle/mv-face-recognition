@@ -86,7 +86,7 @@ export function AdminLayout() {
       >
         <div className="flex flex-row items-center justify-between gap-3 px-2.5 lg:items-start">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="truncate font-kai text-[16px] font-bold leading-tight text-carbon-deep">
+            <span className="truncate font-serif text-[16px] font-bold leading-tight text-carbon-deep">
               MV Face Recognition
             </span>
             <span className="font-kai text-[12px] leading-tight text-ink-muted">後台 · 存根</span>
@@ -112,8 +112,13 @@ export function AdminLayout() {
             menuOpen ? 'flex' : 'hidden'
           }`}
         >
-          {sections.map((section) => (
-            <div key={section.group} className="flex flex-col gap-0.5">
+          {sections.map((section, sectionIndex) => (
+            <div
+              key={section.group}
+              className={`flex flex-col gap-0.5 ${
+                sectionIndex > 0 ? 'border-t border-carbon-deep/13 pt-4' : ''
+              }`}
+            >
               <div className="px-2.5 pb-1.5 font-kai text-[12px] leading-tight text-ink-muted">
                 {section.group}
               </div>
@@ -123,10 +128,10 @@ export function AdminLayout() {
                   to={item.to}
                   end={item.to === '/'}
                   className={({ isActive }) =>
-                    `flex h-11 shrink-0 flex-row items-center gap-2.5 rounded-md px-2.5 font-kai text-[14px] lg:h-9 ${
+                    `relative flex h-11 shrink-0 flex-row items-center gap-2.5 rounded-md px-2.5 font-kai text-[14px] lg:h-9 ${
                       isActive
-                        ? 'bg-ground font-bold text-carbon-deep'
-                        : 'text-carbon hover:bg-ground/60'
+                        ? 'font-semibold text-carbon-deep'
+                        : 'text-carbon-soft hover:text-carbon-deep'
                     }`
                   }
                 >
@@ -142,6 +147,12 @@ export function AdminLayout() {
                         <span className="font-mono text-[12px] font-normal tabular-nums text-stamp">
                           {pending}
                         </span>
+                      ) : null}
+                      {isActive ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-1.5 left-0 top-1.5 w-[2px] bg-stamp"
+                        />
                       ) : null}
                     </>
                   )}

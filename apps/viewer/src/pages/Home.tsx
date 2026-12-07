@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import {
-  Badge,
   Masthead,
   Stamp,
   bandFor,
@@ -41,17 +40,13 @@ export function Home() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col gap-6 px-4 pb-5 pt-6 sm:px-14 sm:pt-8">
-      <Masthead title="點唱單" hint="選片入口 · 點唱單" />
+      <Masthead title="點唱單" hint="挑一卷影片觀看逐格辨識" />
 
       <div className="flex flex-col gap-8 lg:flex-row lg:gap-14">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-row items-end justify-between border-b border-carbon-deep/33 pb-3 font-kai text-[13px] leading-tight tabular-nums text-carbon-soft">
             <span>{isLoading ? '—' : reelRange(videos.length)}</span>
-            <span>
-              {summary
-                ? `${summary.total} 位 · ${summary.total_faces_recognized.toLocaleString('en-US')} 辨識`
-                : '—'}
-            </span>
+            <span>{summary ? `${summary.total} 位參賽者` : '—'}</span>
           </div>
 
           {isLoading ? (
@@ -77,7 +72,7 @@ export function Home() {
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate font-kai text-[18px] leading-tight text-carbon-deep">
+                    <span className="truncate font-serif text-[19px] leading-tight text-carbon-deep">
                       {videoShortName(video.name)}
                     </span>
                     {subtitle ? (
@@ -91,15 +86,32 @@ export function Home() {
                       {formatMmSs(video.duration)}
                     </span>
                   ) : null}
-                  {rendition ? <Badge className="font-mono!">{rendition}</Badge> : null}
+                  {rendition ? (
+                    <span className="font-mono text-[12px] tabular-nums text-ink-muted">
+                      {rendition}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })
           )}
+
+          <Link
+            to="/mvs"
+            className="flex h-[72px] flex-row items-center gap-4 border-b border-carbon-deep/13 transition-colors hover:bg-tint"
+          >
+            <span className="font-mono text-[13px] tabular-nums text-carbon-soft">＋</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate font-serif text-[19px] leading-tight text-carbon-deep">
+                其他 MV
+              </span>
+              <span className="truncate font-kai text-[13px] text-ink-muted">失眠時 · 三分甜</span>
+            </span>
+          </Link>
         </div>
 
         <aside className="flex shrink-0 flex-col gap-3 lg:w-[360px]">
-          <span className="font-kai text-[13px] text-carbon-soft">此刻</span>
+          <span className="font-kai text-[13px] text-carbon-soft">全站累計</span>
           <span className="font-mono text-[28px] leading-tight tabular-nums text-carbon-deep">
             {summary ? summary.total_faces_recognized.toLocaleString('en-US') : '—'}
           </span>
@@ -124,7 +136,7 @@ export function Home() {
       {regulars.length > 0 && (
         <section className="flex flex-col gap-4">
           <div className="flex flex-row items-end justify-between">
-            <h2 className="font-kai text-[18px] font-normal text-carbon-deep">常駐面孔</h2>
+            <h2 className="font-serif text-[20px] font-normal text-carbon-deep">常駐面孔</h2>
             <span className="font-kai text-[12px] text-ink-muted">全部影片合計出場最多</span>
           </div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
@@ -138,7 +150,7 @@ export function Home() {
                   {c.portrait_url ? (
                     <img
                       src={portraitSrc(c.portrait_url, 204)!}
-                      alt={`${c.nickname || c.name} ${c.name}`}
+                      alt={c.nickname && c.nickname !== c.name ? `${c.nickname} ${c.name}` : c.name}
                       decoding="async"
                       className="relative h-full w-full object-cover object-[50%_22%]"
                       onError={(e) => {
@@ -151,7 +163,7 @@ export function Home() {
                   ) : null}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate font-kai text-[18px] leading-tight text-carbon-deep">
+                  <span className="truncate font-serif text-[19px] leading-tight text-carbon-deep">
                     {c.nickname || c.name}
                   </span>
                   <span className="truncate font-kai text-[13px] tabular-nums text-carbon-soft">

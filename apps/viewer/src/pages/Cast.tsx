@@ -41,11 +41,10 @@ export function Cast() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col gap-4 px-4 pb-5 pt-6 sm:px-14 sm:pt-8">
-      <Masthead title="名冊" hint="參賽者、參考照與出場次數">
+      <Masthead title="名冊" hint="參賽者與參考照狀態">
         <span className="tabular-nums text-carbon-soft">
           {all.length} 位 · {withPhoto} 有相
         </span>
-        <Stamp tone="muted">唯讀</Stamp>
       </Masthead>
 
       <div className="flex flex-row flex-wrap items-center gap-x-3 gap-y-2">
@@ -74,8 +73,8 @@ export function Cast() {
       {isLoading ? (
         <div className="py-16 text-center font-kai text-[13px] text-ink-muted">正在調閱名冊…</div>
       ) : error ? (
-        <div className="rounded-md border border-stamp/40 px-4 py-10 text-center font-kai text-[13px] text-stamp">
-          讀不到名冊 — API 未回應。
+        <div className="border-y border-stamp/40 px-4 py-10 text-center font-kai text-[13px] text-stamp">
+          暫時讀不到名冊，請稍後重試。
         </div>
       ) : filtered.length === 0 ? (
         <div className="border-y border-carbon-deep/13 px-4 py-14 text-center">
@@ -102,7 +101,7 @@ export function Cast() {
                   {src ? (
                     <img
                       src={portraitSrc(src, 128)!}
-                      alt={`${c.nickname} ${c.name}`}
+                      alt={c.nickname && c.nickname !== c.name ? `${c.nickname} ${c.name}` : c.name}
                       loading="lazy"
                       decoding="async"
                       className="relative h-full w-full object-cover object-[50%_22%]"
@@ -142,9 +141,8 @@ export function Cast() {
         </div>
       )}
 
-      <div className="mt-auto flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1 font-kai text-[12px] text-ink-muted">
-        <span>相片來源：精選歷史相片集 · 臉部裁切為衍生縮圖</span>
-        <span>唯讀檢視 · 所有改動在後台</span>
+      <div className="mt-auto font-kai text-[12px] text-ink-muted">
+        相片取自參賽者公開照片，僅作辨識對照。
       </div>
     </div>
   );

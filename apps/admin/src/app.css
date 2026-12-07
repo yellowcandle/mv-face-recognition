@@ -9,24 +9,25 @@
 @theme {
   --font-sans: 'Noto Sans TC', system-ui, sans-serif;
   --font-serif: 'Noto Serif TC', serif;
-  --font-kai: 'LXGW WenKai TC', 'Noto Serif TC', serif;
+  /* Legacy utility name: `font-kai` now resolves to the UI sans. No calligraphic Kai. */
+  --font-kai: 'Noto Sans TC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-paper: #ede3b6;
-  --color-paper-light: #faf3d7;
-  --color-paper-dark: #e7dbab;
-  --color-paper-deep: #dccd96;
-  --color-copy: #c6dae9;
-  --color-carbon: #2b2f6b;
-  --color-carbon-deep: #1f2455;
-  --color-carbon-soft: #4a4f8c;
-  --color-stamp: #ae3b2c;
-  --color-ledger: #8a857a;
+  --color-paper: #dcdcd7;
+  --color-paper-light: #f7f7f4;
+  --color-paper-dark: #d2d2cd;
+  --color-paper-deep: #c7c7c2;
+  --color-copy: #d8dee2;
+  --color-carbon: #1a1b1d;
+  --color-carbon-deep: #0d0e0f;
+  --color-carbon-soft: #5b5f63;
+  --color-stamp: #a93b2b;
+  --color-ledger: #7b7e81;
 
-  /* Sharpened 存根: page ground, nav tint, and the muted ink that passes contrast on paper. */
-  --color-ground: #fbf6e3;
-  --color-tint: #f4edcf;
-  --color-ink-muted: #68645a;
+  /* The office copy: same ink, one step greyer. */
+  --color-ground: #f3f3f0;
+  --color-tint: #e9e9e5;
+  --color-ink-muted: #6a6d70;
 }
 
 html,

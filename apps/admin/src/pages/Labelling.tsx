@@ -1292,6 +1292,9 @@ export function Labelling() {
                     {rail.labelled} / {tracks.length}
                   </span>
                   <span className="font-kai text-[13px] text-carbon-soft">條軌跡已標註</span>
+                  <span className="font-mono text-[12px] tabular-nums text-ink-muted">
+                    {progressPct.toFixed(1)}%
+                  </span>
                 </span>
                 <span className="font-kai text-[12px] text-ink-muted">
                   在列 <span className="font-mono tabular-nums">{filtered.length}</span> 條
@@ -1493,7 +1496,7 @@ export function Labelling() {
             <div className="flex min-w-0 flex-col gap-1">
               <h2
                 id="label-sheet-title"
-                className="font-kai text-[18px] font-normal leading-tight text-carbon-deep"
+                className="font-serif text-[20px] font-normal leading-tight text-carbon-deep"
               >
                 標註這條軌跡
               </h2>
@@ -1527,6 +1530,7 @@ export function Labelling() {
               className={`${CROP_FILL} !w-[120px] shrink-0 max-sm:self-start sm:!w-[200px]`}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1 text-[12px] text-ink-muted">
+              <div className="font-kai">配對分數</div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[28px] leading-tight tabular-nums text-carbon-deep">
                   {openTrack.representative.match_score === null
@@ -1535,7 +1539,6 @@ export function Labelling() {
                 </span>
                 <DetectionStamp detection={openTrack.representative} />
               </div>
-              <div className="font-kai">配對分數</div>
               <div className="font-mono tabular-nums">
                 檢出分數{' '}
                 {typeof openTrack.representative.det_score === 'number'
@@ -1648,7 +1651,7 @@ export function Labelling() {
           className="flex shrink-0 flex-col gap-6 border-t border-carbon-deep/13 px-4 pb-5 pt-8 sm:px-5 xl:w-[248px] xl:overflow-y-auto xl:border-l xl:border-t-0"
         >
           <section className="flex flex-col gap-1.5">
-            <h2 className="font-kai text-[18px] font-normal leading-tight text-carbon-deep">
+            <h2 className="font-serif text-[18px] font-normal leading-tight text-carbon-deep">
               判定
             </h2>
             {VERDICTS.map((v) => (
@@ -1660,7 +1663,7 @@ export function Labelling() {
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="font-kai text-[18px] font-normal leading-tight text-carbon-deep">
+            <h2 className="font-serif text-[18px] font-normal leading-tight text-carbon-deep">
               這些標註解鎖的閘門
             </h2>
             <p className="font-kai text-[12px] text-ink-muted">
@@ -1707,7 +1710,7 @@ export function Labelling() {
           </section>
 
           <section className="flex flex-col gap-1.5 text-[12px]">
-            <h2 className="font-kai text-[18px] font-normal leading-tight text-carbon-deep">
+            <h2 className="font-serif text-[18px] font-normal leading-tight text-carbon-deep">
               標註檔
             </h2>
             <FileRow label="結構" value={file?.schema ?? 'labels/v2'} />
