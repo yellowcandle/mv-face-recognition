@@ -13,7 +13,12 @@ import type { Contestant, Video } from '@mv/shared';
 
 /** The two reels this page is for; both are already in the published video list. */
 const FEATURED = [
-  { id: '6-失眠時', short: '失眠時', artist: 'Sinnie Ng 吳倩怡', song: '失眠時我會呆望窗外等待你的來電' },
+  {
+    id: '6-失眠時',
+    short: '失眠時',
+    artist: 'Sinnie Ng 吳倩怡',
+    song: '失眠時我會呆望窗外等待你的來電',
+  },
   { id: '7-三分甜', short: '三分甜', artist: 'Lolly Talk', song: '三分甜' },
 ];
 
@@ -35,7 +40,8 @@ export function OtherMvs() {
       <Masthead title="其他 MV" hint="番外 · 兩首唔係《前傳》系列嘅作品" />
 
       <p className="max-w-[68ch] font-kai text-[14px] leading-relaxed text-carbon">
-        呢兩首唔係《前傳》三部曲，不過入面一樣有造星 IV 嘅參賽者。用返同一套參考向量同一個門檻跑一次，睇下認到邊個。
+        呢兩首唔係《前傳》三部曲，不過入面一樣有造星 IV
+        嘅參賽者。用返同一套參考向量同一個門檻跑一次，睇下認到邊個。
       </p>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -92,7 +98,9 @@ function MvSection({
       <div className="flex flex-row items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="font-kai text-[12px] text-carbon-soft">{artist}</span>
-          <h2 className="font-serif text-[26px] font-semibold leading-tight text-carbon-deep">{short}</h2>
+          <h2 className="font-serif text-[26px] font-semibold leading-tight text-carbon-deep">
+            {short}
+          </h2>
           <span className="font-kai text-[13px] text-ink-muted">《{song}》</span>
         </div>
         {video ? (

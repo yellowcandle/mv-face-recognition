@@ -383,9 +383,7 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
             <span className="font-kai text-[12px] text-ink-muted">分級</span>
             {legend}
           </div>
-          <div className="font-kai text-[12px] text-ink-muted">
-            分級為暫定值，依實測誤配率調整
-          </div>
+          <div className="font-kai text-[12px] text-ink-muted">分級為暫定值，依實測誤配率調整</div>
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-kai text-[12px] text-ink-muted">

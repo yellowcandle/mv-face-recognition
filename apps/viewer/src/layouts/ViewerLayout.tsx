@@ -47,7 +47,10 @@ export function ViewerLayout() {
                   />
                   <span className="max-sm:hidden">{item.label}</span>
                   {isActive ? (
-                    <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-[2px] bg-stamp" />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-2 bottom-0 h-[2px] bg-stamp"
+                    />
                   ) : null}
                 </>
               )}

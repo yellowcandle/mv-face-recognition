@@ -898,7 +898,9 @@ export function EmbeddingWorkbench() {
           {/* 未配對 */}
           {activeTab === 'unmatched' && (
             <div className="py-12 text-center font-kai">
-              <h2 className="mb-2 font-serif text-[20px] font-normal text-carbon-deep">未配對的臉</h2>
+              <h2 className="mb-2 font-serif text-[20px] font-normal text-carbon-deep">
+                未配對的臉
+              </h2>
               <p className="text-[14px] text-carbon-soft">
                 執行分群流程（第五階段）後，未能辨識的臉會分群顯示在這裡。
               </p>

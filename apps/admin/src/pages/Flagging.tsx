@@ -883,11 +883,7 @@ export function Flagging() {
                   >
                     蓋印確認
                   </Button>
-                  <Button
-                    className="max-sm:h-11"
-                    keycap="2"
-                    onClick={() => rejectOne(focused.id)}
-                  >
+                  <Button className="max-sm:h-11" keycap="2" onClick={() => rejectOne(focused.id)}>
                     作廢
                   </Button>
                   <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>

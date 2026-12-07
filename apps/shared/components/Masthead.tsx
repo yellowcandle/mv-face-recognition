@@ -21,7 +21,9 @@ export function Masthead({ title, hint, align = 'end', children, fill = false }:
       }`}
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="font-serif text-[32px] font-semibold leading-tight text-carbon-deep">{title}</h1>
+        <h1 className="font-serif text-[32px] font-semibold leading-tight text-carbon-deep">
+          {title}
+        </h1>
         {hint ? <p className="font-kai text-[14px] text-carbon-soft">{hint}</p> : null}
       </div>
       {children ? (

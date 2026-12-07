@@ -43,7 +43,8 @@ import {
  */
 const CELL_BASE = 'border-b border-carbon-deep/13 px-2 py-1.5 text-left first:pl-0 last:pr-0';
 const CELL = `${CELL_BASE} align-baseline`;
-const HEAD_CELL = 'border-b border-carbon-deep/33 px-2 py-1.5 text-left align-baseline first:pl-0 last:pr-0';
+const HEAD_CELL =
+  'border-b border-carbon-deep/33 px-2 py-1.5 text-left align-baseline first:pl-0 last:pr-0';
 const NUM = 'font-mono text-[13px] tabular-nums';
 
 function Figure({ image }: { image: StreetImage }) {
@@ -138,8 +139,9 @@ export function StreetPhotos() {
             出道，本來就是造星 IV 出來的。
           </p>
           <p className="max-w-[68ch] font-kai text-[14px] leading-relaxed text-carbon">
-            這個站平時用來逐格辨識《前傳》三部曲等 MV，每個偵測框會對過每位參賽者的整組參考向量。這一頁把兩張路人街拍、樓主後來貼的正面合照，加上當晚拍成的 23
-            秒短片一併跑過，看看同一班人換了畫面之後分別有多大。
+            這個站平時用來逐格辨識《前傳》三部曲等
+            MV，每個偵測框會對過每位參賽者的整組參考向量。這一頁把兩張路人街拍、樓主後來貼的正面合照，加上當晚拍成的
+            23 秒短片一併跑過，看看同一班人換了畫面之後分別有多大。
           </p>
           {/* Real links, not buttons: a funnel's exits must open in a new tab and be crawlable. */}
           <div className="flex flex-row flex-wrap gap-2">
@@ -307,7 +309,9 @@ export function StreetPhotos() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">另一張：正面合照</h2>
+          <h2 className="font-serif text-[20px] leading-tight text-carbon-deep">
+            另一張：正面合照
+          </h2>
 
           <div className="flex max-w-[76ch] flex-col gap-1 border-l-2 border-carbon-deep/20 pl-3">
             <a
