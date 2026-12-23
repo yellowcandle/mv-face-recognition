@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Search, X } from 'lucide-react';
-import { updateSearchParams, useContestants, useCoverage } from '@mv/shared';
+import { PortraitImage, Stamp, updateSearchParams, useContestants, useCoverage } from '@mv/shared';
 import type { Contestant } from '@mv/shared';
-import { portraitSrc } from '@mv/shared/lib/portrait';
 import { withCoverage } from '@mv/shared/lib/roster';
 
 interface ContestantQuickSearchProps {
@@ -153,8 +152,6 @@ export function ContestantQuickSearch({ open, onClose }: ContestantQuickSearchPr
               className="divide-y divide-carbon-deep/10"
             >
               {filtered.map((c, idx) => {
-                const rawSrc = c.portrait_url ?? null;
-                const thumbSrc = rawSrc ? portraitSrc(rawSrc, 64) : null;
                 const isActive = idx === activeIndex;
                 const paddedId = String(c.id).padStart(2, '0');
                 const count = typeof c.detection_count === 'number' ? c.detection_count : null;
@@ -169,25 +166,17 @@ export function ContestantQuickSearch({ open, onClose }: ContestantQuickSearchPr
                         isActive ? 'bg-tint' : 'bg-paper-light hover:bg-tint/60'
                       }`}
                     >
-                      <div className="relative flex aspect-[3/4] w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-carbon-deep/15 bg-tint">
-                        <span className="font-kai text-[12px] leading-none text-stamp">缺相</span>
-                        {thumbSrc && rawSrc ? (
-                          <img
-                            src={thumbSrc}
-                            alt={c.nickname || c.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="absolute inset-0 h-full w-full object-cover object-[50%_22%]"
-                            onError={(e) => {
-                              if (e.currentTarget.src.includes('/cdn-cgi/image/')) {
-                                e.currentTarget.src = rawSrc;
-                              } else {
-                                e.currentTarget.style.visibility = 'hidden';
-                              }
-                            }}
-                          />
-                        ) : null}
-                      </div>
+                      <PortraitImage
+                        src={c.portrait_url}
+                        width={64}
+                        alt={c.nickname || c.name}
+                        className="aspect-[3/4] w-9 shrink-0 rounded-xs border border-carbon-deep/15 bg-tint"
+                        fallback={
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <Stamp className="px-0.5! py-0!">缺</Stamp>
+                          </div>
+                        }
+                      />
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">

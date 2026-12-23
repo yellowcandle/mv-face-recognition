@@ -5,6 +5,7 @@ import {
   DetectionStamp,
   FaceCrop,
   FrameFace,
+  PortraitImage,
   Stamp,
   VideoCanvas,
   buildAppearanceSegments,
@@ -23,47 +24,9 @@ import {
 } from '@mv/shared';
 import type { Contestant, FaceDetection, QueueEntry, Video, VideoCanvasHandle } from '@mv/shared';
 import { ContestantTimeline } from '@mv/shared/components/Player/ContestantTimeline';
-import { portraitSrc } from '@mv/shared/lib/portrait';
-
-/** The list route also sends this; `Video` doesn't declare it. */
-type FiledVideo = Video & { height?: number };
 
 function nameOf(face: FaceDetection): string {
   return face.contestant_nickname || face.contestant_name || '—';
-}
-
-function PortraitImg({
-  url,
-  alt,
-  displayWidth = 128,
-  className = 'h-full w-full object-cover object-[50%_22%]',
-  onFail,
-}: {
-  url: string;
-  alt: string;
-  displayWidth?: number;
-  className?: string;
-  onFail?: () => void;
-}) {
-  const sized = portraitSrc(url, displayWidth) ?? url;
-  return (
-    <img
-      src={sized}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      className={className}
-      onError={(e) => {
-        if (e.currentTarget.src.includes('/cdn-cgi/image/')) {
-          e.currentTarget.src = url;
-        } else if (onFail) {
-          onFail();
-        } else {
-          e.currentTarget.style.visibility = 'hidden';
-        }
-      }}
-    />
-  );
 }
 
 function InFrameCard({
@@ -85,12 +48,6 @@ function InFrameCard({
 }) {
   const cid = String(face.contestant_id);
   const label = nameOf(face);
-  const [portraitFailed, setPortraitFailed] = useState(false);
-  const portraitUrl = !portraitFailed ? (contestant?.portrait_url ?? null) : null;
-
-  useEffect(() => {
-    setPortraitFailed(false);
-  }, [contestant?.portrait_url]);
 
   return (
     <div
@@ -98,20 +55,21 @@ function InFrameCard({
         isPinned ? 'border-stamp bg-stamp/10' : 'border-white/10 bg-white/[0.03]'
       }`}
     >
-      <div className="relative flex h-14 w-[44px] shrink-0 items-center justify-center overflow-hidden rounded bg-white/10">
-        {portraitUrl ? (
-          <PortraitImg
-            url={portraitUrl}
-            alt={label}
-            displayWidth={128}
-            onFail={() => setPortraitFailed(true)}
-          />
-        ) : !playing ? (
-          <FrameFace video={videoEl} bbox={face.bbox} size={56} alt={label} />
-        ) : (
-          <span className="font-mono text-[12px] text-stage-muted">#{cid}</span>
-        )}
-      </div>
+      <PortraitImage
+        src={contestant?.portrait_url}
+        width={128}
+        alt={label}
+        className="flex h-14 w-[44px] shrink-0 items-center justify-center rounded bg-white/10"
+        fallback={
+          !playing ? (
+            <FrameFace video={videoEl} bbox={face.bbox} size={56} alt={label} />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Stamp className="bg-ground/95 px-0.5! py-0!">缺</Stamp>
+            </div>
+          )
+        }
+      />
 
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-baseline gap-1.5">
@@ -168,31 +126,21 @@ function UpcomingRow({
 }: {
   entry: QueueEntry;
   contestant: Contestant | null;
-  video: FiledVideo | null;
+  video: Video | null;
   onSeek: (at: number) => void;
 }) {
-  const [portraitFailed, setPortraitFailed] = useState(false);
-  const portraitUrl = !portraitFailed ? (contestant?.portrait_url ?? null) : null;
-
-  useEffect(() => {
-    setPortraitFailed(false);
-  }, [contestant?.portrait_url]);
-
   return (
     <button
       type="button"
       onClick={() => onSeek(entry.at)}
       className="flex w-full cursor-pointer items-center gap-2.5 rounded border border-white/10 bg-white/[0.02] p-2 text-left transition-colors hover:border-white/30 hover:bg-white/[0.06]"
     >
-      <div className="relative h-11 w-9 shrink-0 overflow-hidden rounded bg-white/10">
-        {portraitUrl ? (
-          <PortraitImg
-            url={portraitUrl}
-            alt={entry.name}
-            displayWidth={128}
-            onFail={() => setPortraitFailed(true)}
-          />
-        ) : (
+      <PortraitImage
+        src={contestant?.portrait_url}
+        width={128}
+        alt={entry.name}
+        className="h-12 w-9 shrink-0 rounded bg-white/10"
+        fallback={
           <FaceCrop
             videoId={video?.id ?? ''}
             frameNumber={entry.frameNumber}
@@ -204,8 +152,8 @@ function UpcomingRow({
             alt={entry.name}
             className="h-full w-full! overflow-hidden rounded bg-white/10 [&>div]:h-full! [&>div]:w-full! [&_img]:h-full [&_img]:w-full [&_img]:object-cover"
           />
-        )}
-      </div>
+        }
+      />
 
       <span className="shrink-0 rounded-xs bg-white/12 px-1.5 py-0.5 font-mono text-[12px] tabular-nums text-stage-ink">
         {formatMmSs(entry.at)}
@@ -229,7 +177,7 @@ export function PlayerPage() {
   const { data: contestants = [] } = useContestants();
 
   const requested = searchParams.get('video');
-  const video = useMemo<FiledVideo | null>(
+  const video = useMemo<Video | null>(
     () => videos.find((v) => v.id === requested) ?? videos[0] ?? null,
     [videos, requested],
   );
@@ -883,7 +831,7 @@ export function PlayerPage() {
             onClick={() => {
               if (pin) togglePin(pin);
             }}
-            className={`cursor-pointer rounded-full border px-3 py-1 font-kai text-[12px] transition-colors ${
+            className={`cursor-pointer rounded-md border px-3 py-1 font-kai text-[12px] transition-colors ${
               !pin
                 ? 'border-carbon-deep bg-carbon-deep font-bold text-paper-light'
                 : 'border-carbon-deep/20 bg-paper-light text-carbon-soft hover:border-carbon-deep/50 hover:text-carbon-deep'
@@ -900,7 +848,7 @@ export function PlayerPage() {
                 type="button"
                 aria-pressed={isPinned}
                 onClick={() => togglePin(item.id)}
-                className={`cursor-pointer rounded-full border px-3 py-1 font-kai text-[12px] transition-colors ${
+                className={`cursor-pointer rounded-md border px-3 py-1 font-kai text-[12px] transition-colors ${
                   isPinned
                     ? 'border-stamp bg-stamp font-bold text-paper-light'
                     : 'border-carbon-deep/20 bg-paper-light text-carbon-deep hover:border-stamp hover:text-stamp'

@@ -2,17 +2,18 @@ import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
   Masthead,
+  PortraitImage,
+  SegmentBar,
+  Stamp,
   buildAppearanceSegments,
   buttonClasses,
   formatMmSs,
-  segmentsToPercents,
   updateSearchParams,
   useContestants,
   useVideos,
   useViewerMetadata,
   viewerPlayerHref,
 } from '@mv/shared';
-import { portraitSrc } from '@mv/shared/lib/portrait';
 import type { Contestant, Video } from '@mv/shared';
 
 /** The two reels this page is for; both are already in the published video list. */
@@ -97,17 +98,14 @@ function MvSection({
   const rows = useMemo(() => {
     if (!metadata) return [];
     return Object.entries(metadata.contestant_timeline)
-      .map(([cid, entry]) => {
-        const segments = buildAppearanceSegments(entry.appearances, 1.0);
-        return {
-          cid,
-          entry,
-          portrait: contestants.get(cid)?.portrait_url,
-          ticks: segmentsToPercents(segments, duration, 1.0),
-        };
-      })
+      .map(([cid, entry]) => ({
+        cid,
+        entry,
+        portrait: contestants.get(cid)?.portrait_url,
+        segments: buildAppearanceSegments(entry.appearances, 1.0),
+      }))
       .sort((a, b) => b.entry.total_appearances - a.entry.total_appearances);
-  }, [metadata, contestants, duration]);
+  }, [metadata, contestants]);
 
   return (
     <section className="flex min-w-0 flex-col gap-4 border-t-2 border-carbon-deep pt-5">
@@ -140,7 +138,7 @@ function MvSection({
           </div>
 
           <ul className="flex flex-col">
-            {rows.map(({ cid, entry, portrait, ticks }) => (
+            {rows.map(({ cid, entry, portrait, segments }) => (
               <li
                 key={cid}
                 className="flex flex-col gap-2 border-b border-carbon-deep/13 py-2.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-3"
@@ -151,25 +149,17 @@ function MvSection({
                     onClick={() => onOpenContestant(cid)}
                     className="group flex min-w-0 flex-1 flex-row items-center gap-3 text-left"
                   >
-                    {portrait ? (
-                      <img
-                        src={portraitSrc(portrait, 72)!}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="h-11 w-9 shrink-0 rounded bg-tint object-cover object-[50%_22%]"
-                        onError={(e) => {
-                          // A failed resize falls back to the original before hiding the portrait.
-                          if (e.currentTarget.src.includes('/cdn-cgi/image/'))
-                            e.currentTarget.src = portrait;
-                          else e.currentTarget.style.visibility = 'hidden';
-                        }}
-                      />
-                    ) : (
-                      <span className="flex h-11 w-9 shrink-0 items-center justify-center rounded bg-tint font-mono text-[12px] text-carbon-soft">
-                        {cid}
-                      </span>
-                    )}
+                    <PortraitImage
+                      src={portrait}
+                      width={72}
+                      alt=""
+                      className="h-12 w-9 shrink-0 rounded bg-tint"
+                      fallback={
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <Stamp className="px-0.5! py-0!">缺</Stamp>
+                        </div>
+                      }
+                    />
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate font-serif text-[16px] font-bold leading-tight text-carbon-deep group-hover:text-stamp">
                         {entry.contestant_info.nickname}
@@ -185,15 +175,13 @@ function MvSection({
                 </div>
 
                 <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:justify-end">
-                  <span className="relative block h-2 flex-1 overflow-hidden rounded-xs bg-tint sm:w-[120px] sm:flex-none">
-                    {ticks.map((tick, idx) => (
-                      <span
-                        key={`${tick.start}-${idx}`}
-                        className="absolute top-0 h-full bg-carbon-deep"
-                        style={{ left: `${tick.left}%`, width: `${tick.width}%` }}
-                      />
-                    ))}
-                  </span>
+                  <SegmentBar
+                    segments={segments}
+                    duration={duration}
+                    minWidthPct={1.0}
+                    className="h-2 flex-1 sm:w-[120px] sm:flex-none"
+                    barClassName="bg-carbon-deep"
+                  />
                   <Link
                     to={viewerPlayerHref({
                       videoId: id,

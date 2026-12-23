@@ -113,13 +113,13 @@ type DenseMetadata = Omit<VideoMetadata, 'video_info'> & {
   video_info: VideoInfo & { processing_date?: string };
 };
 
-/** Tracks with multiple voted identities or a claim below the high-confidence band. */
+/** Tracks with multiple candidate identities or a claim below the acceptance threshold (存疑). */
 function isAmbiguousTrack(track: Track): boolean {
   return (
     track.votes.length > 1 ||
     (track.claim !== null &&
       track.representative.match_score !== null &&
-      track.representative.match_score < BAND_CUTOFFS.high)
+      track.representative.match_score < BAND_CUTOFFS.medium)
   );
 }
 
@@ -136,7 +136,7 @@ const TRACK_MODES: Array<{ key: TrackMode; label: string; title?: string }> = [
   {
     key: 'ambiguous',
     label: '存疑 / 多票',
-    title: '多於一個候選身分，或最高配對分數低於「清楚」門檻的軌跡',
+    title: '多於一個候選身分，或最高配對分數低於接受門檻（存疑）的軌跡',
   },
 ];
 

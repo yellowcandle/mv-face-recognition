@@ -3,10 +3,11 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 import { X } from 'lucide-react';
 import {
   DetectionStamp,
+  PortraitImage,
+  SegmentBar,
   Stamp,
   bandFor,
   formatMmSs,
-  segmentsToPercents,
   updateSearchParams,
   useContestantAppearances,
   useContestants,
@@ -14,9 +15,8 @@ import {
   useVideos,
   viewerPlayerHref,
 } from '@mv/shared';
-import type { Contestant, Video } from '@mv/shared';
+import type { Contestant } from '@mv/shared';
 import { QUALITY_WORD } from '@mv/shared/lib/pipeline';
-import { portraitSrc } from '@mv/shared/lib/portrait';
 import { withCoverage } from '@mv/shared/lib/roster';
 
 /** Global contestant dossier drawer (`?dossier=<id>`, or `?c=<id>` on `/cast`). */
@@ -73,9 +73,8 @@ export function ContestantDossier() {
   const durationById = useMemo(() => {
     const map = new Map<string, number>();
     for (const v of videos) {
-      const duration = (v as Video & { duration?: number }).duration;
-      if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
-        map.set(v.id, duration);
+      if (typeof v.duration === 'number' && Number.isFinite(v.duration) && v.duration > 0) {
+        map.set(v.id, v.duration);
       }
     }
     return map;
@@ -125,27 +124,13 @@ export function ContestantDossier() {
         <div className="flex flex-col gap-6 px-5 py-6 sm:px-7">
           {/* Profile Hero */}
           <section className="flex flex-row gap-4 sm:gap-6">
-            <div className="relative h-[176px] w-[132px] shrink-0 overflow-hidden rounded bg-tint sm:h-[196px] sm:w-[148px]">
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Stamp>缺相</Stamp>
-              </div>
-              {portraitUrl ? (
-                <img
-                  key={`${dossierId}-${portraitUrl}`}
-                  src={portraitSrc(portraitUrl, 256)!}
-                  alt={fullName ? `${displayName} ${fullName}` : displayName}
-                  decoding="async"
-                  className="relative h-full w-full object-cover object-[50%_22%]"
-                  onError={(e) => {
-                    if (e.currentTarget.src.includes('/cdn-cgi/image/')) {
-                      e.currentTarget.src = portraitUrl;
-                    } else {
-                      e.currentTarget.style.visibility = 'hidden';
-                    }
-                  }}
-                />
-              ) : null}
-            </div>
+            <PortraitImage
+              src={portraitUrl}
+              width={256}
+              alt={fullName ? `${displayName} ${fullName}` : displayName}
+              eager
+              className="h-[176px] w-[132px] shrink-0 rounded bg-tint sm:h-[196px] sm:w-[148px]"
+            />
 
             <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -253,23 +238,30 @@ export function ContestantDossier() {
               </div>
             ) : (
               <div className="flex flex-col gap-3.5">
-                {appearances.reels.map((reel) => {
-                  const bars = segmentsToPercents(reel.segments, durationById.get(reel.videoId));
-                  return (
-                    <article
-                      key={reel.videoId}
-                      className="flex flex-col gap-3 rounded border border-carbon-deep/15 bg-paper-light p-4"
-                    >
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-serif text-[17px] font-bold leading-snug text-carbon-deep">
-                              {reel.shortName}
-                            </div>
-                            <div className="truncate font-kai text-[12px] text-ink-muted">
-                              {reel.heading}
-                            </div>
+                {appearances.reels.map((reel) => (
+                  <article
+                    key={reel.videoId}
+                    className="flex flex-col gap-3 rounded border border-carbon-deep/15 bg-paper-light p-4"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-serif text-[17px] font-bold leading-snug text-carbon-deep">
+                            {reel.shortName}
                           </div>
+                          <div className="truncate font-kai text-[12px] text-ink-muted">
+                            {reel.heading}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {!reel.decided && reel.maxScore !== null ? (
+                            <span
+                              className="font-mono text-[12px] tabular-nums text-carbon-soft"
+                              title={`最高 ${reel.maxScore.toFixed(4)} 餘弦`}
+                            >
+                              {reel.maxScore.toFixed(2)}
+                            </span>
+                          ) : null}
                           <DetectionStamp
                             detection={{
                               match_source: reel.decided ? 'flag' : null,
@@ -277,56 +269,50 @@ export function ContestantDossier() {
                             }}
                           />
                         </div>
-                        <div className="font-mono text-[12px] tabular-nums text-carbon-soft">
-                          {reel.totalAppearances} 次 · {formatMmSs(reel.firstTimestamp)} 至{' '}
-                          {formatMmSs(reel.lastTimestamp)}
-                        </div>
                       </div>
+                      <div className="font-mono text-[12px] tabular-nums text-carbon-soft">
+                        {reel.totalAppearances} 次 · {formatMmSs(reel.firstTimestamp)} 至{' '}
+                        {formatMmSs(reel.lastTimestamp)}
+                      </div>
+                    </div>
 
-                      <div
-                        aria-hidden="true"
-                        className="relative h-2.5 w-full overflow-hidden rounded-xs bg-tint"
-                      >
-                        {bars.map((bar, idx) => (
-                          <div
-                            key={`${reel.videoId}-${bar.start}-${idx}`}
-                            className="absolute inset-y-0 rounded-xs bg-stamp"
-                            style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
-                          />
+                    <SegmentBar
+                      segments={reel.segments}
+                      duration={durationById.get(reel.videoId)}
+                      className="h-2.5 w-full"
+                      barClassName="rounded-xs bg-stamp"
+                    />
+
+                    {reel.segments.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {reel.segments.slice(0, 8).map((seg, idx) => (
+                          <Link
+                            key={`${reel.videoId}-seg-${seg.start}-${idx}`}
+                            to={viewerPlayerHref({
+                              videoId: reel.videoId,
+                              timestamp: seg.start,
+                              pinContestantId: dossierId,
+                            })}
+                            className="inline-flex h-7 items-center rounded border border-carbon-deep/20 bg-ground px-2 font-mono text-[12px] tabular-nums text-carbon-deep transition-colors hover:border-stamp hover:text-stamp"
+                          >
+                            {formatMmSs(seg.start)}
+                          </Link>
                         ))}
                       </div>
+                    ) : null}
 
-                      {reel.segments.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {reel.segments.slice(0, 8).map((seg, idx) => (
-                            <Link
-                              key={`${reel.videoId}-seg-${seg.start}-${idx}`}
-                              to={viewerPlayerHref({
-                                videoId: reel.videoId,
-                                timestamp: seg.start,
-                                pinContestantId: dossierId,
-                              })}
-                              className="inline-flex h-7 items-center rounded border border-carbon-deep/20 bg-ground px-2 font-mono text-[12px] tabular-nums text-carbon-deep transition-colors hover:border-stamp hover:text-stamp"
-                            >
-                              {formatMmSs(seg.start)}
-                            </Link>
-                          ))}
-                        </div>
-                      ) : null}
-
-                      <Link
-                        to={viewerPlayerHref({
-                          videoId: reel.videoId,
-                          timestamp: reel.firstTimestamp,
-                          pinContestantId: dossierId,
-                        })}
-                        className="flex h-10 w-full items-center justify-center rounded bg-stamp font-kai text-[13px] font-bold text-paper-light transition-opacity hover:opacity-90"
-                      >
-                        在放映室釘選播放 →
-                      </Link>
-                    </article>
-                  );
-                })}
+                    <Link
+                      to={viewerPlayerHref({
+                        videoId: reel.videoId,
+                        timestamp: reel.firstTimestamp,
+                        pinContestantId: dossierId,
+                      })}
+                      className="flex h-10 w-full items-center justify-center rounded bg-stamp font-kai text-[13px] font-bold text-paper-light transition-opacity hover:opacity-90"
+                    >
+                      在放映室釘選播放 →
+                    </Link>
+                  </article>
+                ))}
               </div>
             )}
           </section>

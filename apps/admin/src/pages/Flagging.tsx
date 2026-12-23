@@ -212,11 +212,19 @@ export function Flagging() {
     void applyStatus(faceId, 'rejected');
   }
 
+  function nextPendingAfter(currentId: string): FlaggedFace | undefined {
+    const i = filtered.findIndex((f) => f.id === currentId);
+    if (i < 0) return filtered.find((f) => f.status === 'pending');
+    return (
+      filtered.slice(i + 1).find((f) => f.status === 'pending') ??
+      (i > 0 ? filtered.slice(0, i).find((f) => f.status === 'pending') : undefined)
+    );
+  }
+
   async function decideFocused(status: 'accepted' | 'rejected') {
     if (!focused || focused.status !== 'pending') return;
     if (status === 'rejected' && !confirmReject(1)) return;
-    const i = filtered.findIndex((f) => f.id === focused.id);
-    const next = filtered.slice(i + 1).find((f) => f.status === 'pending');
+    const next = nextPendingAfter(focused.id);
     // A rejected write keeps the slip under the stamps, so 1/2 retries it instead of skipping it.
     if (!(await applyStatus(focused.id, status))) return;
     if (next) focusSlip(next.id);
@@ -374,8 +382,7 @@ export function Flagging() {
   async function reassignFace(targetContestantId: string, andAccept = false) {
     if (!focused || !targetContestantId) return;
     if (targetContestantId === String(focused.contestant_id) && !andAccept) return;
-    const currentIndex = filtered.findIndex((f) => f.id === focused.id);
-    const nextPending = filtered.slice(currentIndex + 1).find((f) => f.status === 'pending');
+    const nextPending = nextPendingAfter(focused.id);
     setBusy(true);
     setWriteError(null);
     setNotice('');

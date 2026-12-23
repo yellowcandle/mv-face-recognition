@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import {
   BAND_CUTOFFS,
+  PortraitImage,
   Stamp,
   bandFor,
   contestantsSeen,
@@ -15,11 +16,7 @@ import {
   videoShortName,
   viewerPlayerHref,
 } from '@mv/shared';
-import { portraitSrc } from '@mv/shared/lib/portrait';
 import type { Video } from '@mv/shared';
-
-/** The list route also sends these; `Video` doesn't declare them. */
-type FiledVideo = Video & { duration?: number; height?: number };
 
 const SIDE_REEL_META = [
   { id: '6-失眠時', index: '06', title: '失眠時', artist: 'Sinnie Ng 吳倩怡' },
@@ -37,7 +34,7 @@ export function Home() {
   const { data, isLoading, error: videosError } = useVideos();
   const { data: coverage } = useCoverage();
 
-  const videos: FiledVideo[] = data ?? [];
+  const videos: Video[] = data ?? [];
   const mainReels = videos.filter((v) => !SIDE_REEL_IDS.has(v.id));
   const sideReels = new Map(videos.filter((v) => SIDE_REEL_IDS.has(v.id)).map((v) => [v.id, v]));
 
@@ -204,12 +201,6 @@ export function Home() {
                     </span>
                   </div>
                   <div className="flex shrink-0 flex-row items-center gap-3">
-                    <Link
-                      to="/mvs"
-                      className="font-kai text-[12px] text-carbon-soft hover:text-carbon-deep"
-                    >
-                      陣容對照 ↗
-                    </Link>
                     {available ? (
                       <Link
                         to={viewerPlayerHref({ videoId: reel.id })}
@@ -258,29 +249,17 @@ export function Home() {
                 onClick={() => openDossier(c.id)}
                 className="group flex min-w-0 flex-col gap-2.5 text-left"
               >
-                <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-tint">
-                  {/* The stamp sits underneath; a loaded portrait covers it, a missing one shows it. */}
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Stamp>缺相</Stamp>
-                  </div>
-                  {c.portrait_url ? (
-                    <img
-                      src={portraitSrc(c.portrait_url, 320)!}
-                      alt={c.nickname && c.nickname !== c.name ? `${c.nickname} ${c.name}` : c.name}
-                      decoding="async"
-                      className="relative h-full w-full object-cover object-[50%_22%] transition-transform duration-200 group-hover:scale-[1.02]"
-                      onError={(e) => {
-                        // A failed resize falls back to the original before the 缺相 stamp shows.
-                        if (e.currentTarget.src.includes('/cdn-cgi/image/'))
-                          e.currentTarget.src = c.portrait_url!;
-                        else e.currentTarget.style.visibility = 'hidden';
-                      }}
-                    />
-                  ) : null}
+                <PortraitImage
+                  src={c.portrait_url}
+                  width={320}
+                  alt={c.nickname && c.nickname !== c.name ? `${c.nickname} ${c.name}` : c.name}
+                  className="aspect-[3/4] w-full rounded bg-tint"
+                  imgClassName="transition-transform duration-200 group-hover:scale-[1.02]"
+                >
                   <span className="absolute left-2 top-2 rounded-xs bg-carbon-deep/80 px-1.5 py-0.5 font-mono text-[12px] font-bold tabular-nums text-paper-light">
                     #{c.id}
                   </span>
-                </div>
+                </PortraitImage>
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-row items-center justify-between gap-2">
                     <span className="font-mono text-[12px] tabular-nums text-ink-muted">

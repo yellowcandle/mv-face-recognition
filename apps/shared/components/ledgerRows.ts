@@ -15,7 +15,7 @@ export interface LedgerRow {
   decided: boolean;
   firstSeen: number;
   lastSeen: number;
-  /** Contiguous appearance intervals grouped with a 1.0s gap tolerance. */
+  /** Contiguous appearance intervals grouped with a 1.0s gap. */
   segments: AppearanceSegment[];
   /** Where `/api/faces/crop` finds this contestant's best face in the reel. */
   crop: { frameNumber: number; detectionIndex: number } | null;

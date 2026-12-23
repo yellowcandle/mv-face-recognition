@@ -86,25 +86,29 @@ export function segmentsToPercents(
   });
 }
 
+function buildPlayerParams(
+  videoId: string,
+  timestamp?: number | null,
+  pinContestantId?: string | null,
+): string {
+  const params = new URLSearchParams();
+  params.set('video', videoId);
+  if (typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp >= 0) {
+    params.set('t', String(Number(timestamp.toFixed(1))));
+  }
+  if (pinContestantId) {
+    params.set('pin', pinContestantId);
+  }
+  return `/player?${params.toString()}`;
+}
+
 /** Build a deep link into the viewer screening room. */
 export function viewerPlayerHref(opts: {
   videoId: string;
   timestamp?: number | null;
   pinContestantId?: string | null;
 }): string {
-  const params = new URLSearchParams();
-  params.set('video', opts.videoId);
-  if (
-    typeof opts.timestamp === 'number' &&
-    Number.isFinite(opts.timestamp) &&
-    opts.timestamp >= 0
-  ) {
-    params.set('t', String(Number(opts.timestamp.toFixed(1))));
-  }
-  if (opts.pinContestantId) {
-    params.set('pin', opts.pinContestantId);
-  }
-  return `/player?${params.toString()}`;
+  return buildPlayerParams(opts.videoId, opts.timestamp, opts.pinContestantId);
 }
 
 /**
@@ -113,16 +117,7 @@ export function viewerPlayerHref(opts: {
  * expects `/player?...` without the `/admin` prefix.
  */
 export function adminPlayerHref(opts: { videoId: string; timestamp?: number | null }): string {
-  const params = new URLSearchParams();
-  params.set('video', opts.videoId);
-  if (
-    typeof opts.timestamp === 'number' &&
-    Number.isFinite(opts.timestamp) &&
-    opts.timestamp >= 0
-  ) {
-    params.set('t', String(Number(opts.timestamp.toFixed(1))));
-  }
-  return `/player?${params.toString()}`;
+  return buildPlayerParams(opts.videoId, opts.timestamp);
 }
 
 /** Return a cloned URLSearchParams with non-empty values set and nullish/empty keys removed. */

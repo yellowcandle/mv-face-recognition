@@ -19,6 +19,10 @@ export interface Video {
   name: string;
   stream_url: string;
   filename?: string;
+  /** Published reel duration in seconds (included by `/api/videos/processed/list`). */
+  duration?: number;
+  /** Served rendition height in pixels (e.g. 1080 or 720, included by `/api/videos/processed/list`). */
+  height?: number;
 }
 
 export interface VideoInfo {

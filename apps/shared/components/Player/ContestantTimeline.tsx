@@ -1,5 +1,6 @@
-import React, { useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { BAND_STAMP, bandFor, detectionWord } from '../../lib/bands';
+import { formatMmSs } from '../../lib/format';
 import { buildAppearanceSegments, segmentsToPercents } from '../../lib/segments';
 import type { AppearanceSegment } from '../../lib/segments';
 
@@ -39,7 +40,10 @@ interface TimelineRowProps {
   entry: TimelineEntry;
   duration: number;
   isActive: boolean;
+  /** Live rounded playback time only while this row holds keyboard focus. */
+  focusedTimeSec: number | null;
   currentTimeRef: React.RefObject<number>;
+  onFocusChange: (key: string | null) => void;
   onSeek: (time: number) => void;
   onSelectContestant?: (contestantId: string) => void;
 }
@@ -48,7 +52,9 @@ const TimelineRow = React.memo(function TimelineRow({
   entry,
   duration,
   isActive,
+  focusedTimeSec,
   currentTimeRef,
+  onFocusChange,
   onSeek,
   onSelectContestant,
 }: TimelineRowProps) {
@@ -131,8 +137,11 @@ const TimelineRow = React.memo(function TimelineRow({
         aria-label={`${nickname} 時間軸，共 ${entry.data.total_appearances} 次出場`}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
-        aria-valuenow={Math.round(entry.segments[0]?.start ?? 0)}
+        aria-valuenow={focusedTimeSec ?? Math.round(entry.segments[0]?.start ?? 0)}
+        aria-valuetext={focusedTimeSec !== null ? formatMmSs(focusedTimeSec) : undefined}
         className="relative h-5 flex-1 cursor-pointer overflow-hidden rounded-xs bg-tint"
+        onFocus={() => onFocusChange(entry.key)}
+        onBlur={() => onFocusChange(null)}
         onClick={handleBarClick}
         onKeyDown={handleKeyDown}
       >
@@ -161,10 +170,15 @@ export const ContestantTimeline = React.memo(function ContestantTimeline({
   activeContestantId = null,
   onSelectContestant,
 }: ContestantTimelineProps) {
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const currentTimeRef = useRef(currentTime);
   useEffect(() => {
     currentTimeRef.current = currentTime;
   }, [currentTime]);
+
+  const handleFocusChange = useCallback((key: string | null) => {
+    setFocusedKey(key);
+  }, []);
 
   const entries = useMemo<TimelineEntry[]>(() => {
     return Object.entries(contestantTimeline).map(([key, data]) => ({
@@ -176,6 +190,7 @@ export const ContestantTimeline = React.memo(function ContestantTimeline({
 
   const playheadPercent =
     duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
+  const roundedTime = Math.round(currentTime);
 
   return (
     <div className="flex w-full flex-col gap-2">
@@ -191,7 +206,9 @@ export const ContestantTimeline = React.memo(function ContestantTimeline({
             entry={entry}
             duration={duration}
             isActive={activeContestantId != null && entry.key === activeContestantId}
+            focusedTimeSec={focusedKey === entry.key ? roundedTime : null}
             currentTimeRef={currentTimeRef}
+            onFocusChange={handleFocusChange}
             onSeek={onSeek}
             onSelectContestant={onSelectContestant}
           />

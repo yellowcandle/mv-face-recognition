@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { assertOk } from '../lib/adminApi';
 import { videoShortName } from '../lib/format';
 import { isTestClip, reelHeading } from '../lib/reels';
 import { buildAppearanceSegments } from '../lib/segments';
@@ -147,7 +148,7 @@ export function useContestantAppearances(
         `/api/recognition/results?contestant_id=${encodeURIComponent(contestantId!)}`,
         { signal },
       );
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await assertOk(res);
       const json = await res.json();
       if (Array.isArray(json)) return json as RawRecognitionResult[];
       if (json && Array.isArray(json.results)) return json.results as RawRecognitionResult[];

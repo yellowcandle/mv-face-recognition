@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Search } from 'lucide-react';
 import {
   Masthead,
+  PortraitImage,
   Stamp,
   bandFor,
   updateSearchParams,
@@ -11,7 +12,6 @@ import {
 } from '@mv/shared';
 import type { Contestant } from '@mv/shared';
 import { QUALITY_WORD } from '@mv/shared/lib/pipeline';
-import { portraitSrc } from '@mv/shared/lib/portrait';
 import { withCoverage } from '@mv/shared/lib/roster';
 
 type FilterKey = 'all' | 'seen' | 'regular' | 'thin';
@@ -189,28 +189,13 @@ export function Cast() {
                 onClick={() => openDossier(c.id)}
                 className="group flex min-w-0 cursor-pointer flex-col gap-2 text-left"
               >
-                <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-tint">
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Stamp>缺相</Stamp>
-                  </div>
-
-                  {src ? (
-                    <img
-                      src={portraitSrc(src, 256)!}
-                      alt={c.nickname && c.nickname !== c.name ? `${c.nickname} ${c.name}` : c.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="relative h-full w-full object-cover object-[50%_22%] transition-transform duration-200 group-hover:scale-[1.02]"
-                      onError={(e) => {
-                        if (e.currentTarget.src.includes('/cdn-cgi/image/')) {
-                          e.currentTarget.src = src;
-                        } else {
-                          e.currentTarget.style.visibility = 'hidden';
-                        }
-                      }}
-                    />
-                  ) : null}
-
+                <PortraitImage
+                  src={src}
+                  width={256}
+                  alt={c.nickname && c.nickname !== c.name ? `${c.nickname} ${c.name}` : c.name}
+                  className="aspect-[3/4] w-full rounded bg-tint"
+                  imgClassName="transition-transform duration-200 group-hover:scale-[1.02]"
+                >
                   <span className="absolute left-1.5 top-1.5 z-10 rounded-xs bg-carbon-deep/80 px-1.5 py-0.5 font-mono text-[12px] font-bold leading-tight tabular-nums text-paper-light">
                     #{paddedId}
                   </span>
@@ -223,7 +208,7 @@ export function Cast() {
                       {QUALITY_WORD[quality]}
                     </Stamp>
                   ) : null}
-                </div>
+                </PortraitImage>
 
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex min-w-0 items-baseline gap-1.5">
