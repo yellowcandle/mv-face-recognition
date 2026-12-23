@@ -18,6 +18,7 @@ from face_detector import FaceDetector, FaceRecognizer, ContestantDatabase
 from metadata_generator import MetadataGenerator
 from track_smoothing import (
     MATCH_SOURCE_FRAME,
+    pool_track_embeddings,
     rebuild_timeline,
     refresh_summary,
     smooth_track_identities,
@@ -34,24 +35,51 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _build_detection_embeddings_payload(detections_by_frame: List[tuple]) -> Dict[str, np.ndarray]:
+    """Pack per-detection embeddings (and optional norm/pose) aligned with metadata."""
+    frame_numbers, indexes, embeddings = [], [], []
+    norms: List[float] = []
+    poses: List[tuple[float, float, float]] = []
+    has_norm = False
+    has_pose = False
+    for frame_number, detections in detections_by_frame:
+        for index, detection in enumerate(detections):
+            frame_numbers.append(frame_number)
+            indexes.append(index)
+            embeddings.append(np.asarray(detection.encoding, dtype=np.float32))
+            norm = getattr(detection, "embedding_norm", None)
+            if norm is not None:
+                has_norm = True
+                norms.append(float(norm))
+            else:
+                norms.append(float("nan"))
+            pose = getattr(detection, "pose", None)
+            if pose is not None and len(pose) == 3:
+                has_pose = True
+                poses.append((float(pose[0]), float(pose[1]), float(pose[2])))
+            else:
+                poses.append((float("nan"), float("nan"), float("nan")))
+    payload: Dict[str, np.ndarray] = {
+        "frame_number": np.array(frame_numbers, dtype=np.int32),
+        "detection_index": np.array(indexes, dtype=np.int32),
+        "embeddings": np.stack(embeddings) if embeddings else np.empty((0, 512), np.float32),
+    }
+    if has_norm:
+        payload["embedding_norm"] = np.array(norms, dtype=np.float32)
+    if has_pose:
+        payload["pose"] = (
+            np.array(poses, dtype=np.float32) if poses else np.empty((0, 3), np.float32)
+        )
+    return payload
+
+
 def save_detection_embeddings(path: Path, detections_by_frame: List[tuple]) -> None:
     """Keep every detection's embedding, so a matching experiment need not re-detect.
 
     Rows align with the metadata: `frame_data[...]` with this `frame_number`, then
     `detections[detection_index]`. A later re-score therefore keeps boxes and track ids.
     """
-    frame_numbers, indexes, embeddings = [], [], []
-    for frame_number, detections in detections_by_frame:
-        for index, detection in enumerate(detections):
-            frame_numbers.append(frame_number)
-            indexes.append(index)
-            embeddings.append(np.asarray(detection.encoding, dtype=np.float32))
-    np.savez(
-        path,
-        frame_number=np.array(frame_numbers, dtype=np.int32),
-        detection_index=np.array(indexes, dtype=np.int32),
-        embeddings=np.stack(embeddings) if embeddings else np.empty((0, 512), np.float32),
-    )
+    np.savez(path, **_build_detection_embeddings_payload(detections_by_frame))
 
 
 class StageClock:
@@ -368,14 +396,44 @@ class VideoProcessingPipeline:
 
         clock.mark("track_smoothing")
 
+        detection_embeddings_payload = _build_detection_embeddings_payload(detections_by_frame)
+        if self.config.get("processing", {}).get("enable_track_pooling", False):
+            pooling_cfg = self.config.get("processing", {}).get("track_pooling", {})
+            ref_embs = np.asarray(self.contestant_db.reference_encodings, dtype=np.float32)
+            ref_ids = np.asarray(self.contestant_db.reference_ids)
+            base_threshold = float(self.config["face_recognition"]["acceptance_threshold"])
+            pooled = pool_track_embeddings(
+                frame_data,
+                detection_embeddings_payload,
+                ref_embs,
+                ref_ids,
+                pool_threshold=max(
+                    base_threshold,
+                    float(pooling_cfg.get("pool_threshold", base_threshold)),
+                ),
+                min_frames=int(pooling_cfg.get("min_frames", 2)),
+                min_margin=float(pooling_cfg.get("min_margin", 0.0)),
+                weight_mode=str(pooling_cfg.get("weight_mode", "det_score")),
+                reconcile_outliers=bool(pooling_cfg.get("reconcile_outliers", False)),
+                contestant_info=self.contestant_db.contestants_info,
+            )
+            logger.info(
+                "Track pooling filled %d (reconciled %d) across %d of %d tracks",
+                pooled["filled"],
+                pooled["reconciled"],
+                pooled["tracks_pooled"],
+                pooled["tracks_considered"],
+            )
+            clock.mark("track_pooling")
+
         # Save unmatched face embeddings for clustering
         if unmatched_faces:
             self._save_unmatched_embeddings(unmatched_faces, output_name)
         clock.mark("unmatched_embeddings")
 
-        save_detection_embeddings(
+        np.savez(
             Path(self.config["output"]["metadata_dir"]) / f"{output_name}_embeddings.npz",
-            detections_by_frame,
+            **detection_embeddings_payload,
         )
         clock.mark("detection_embeddings")
 

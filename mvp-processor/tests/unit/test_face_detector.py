@@ -573,3 +573,35 @@ class TestCreateFaceApp:
             fd.create_face_app(["CPUExecutionProvider"])
 
         assert analysis.call_args.kwargs["sess_options"].intra_op_num_threads == 4
+
+    def test_enable_pose_adds_landmark_3d_68_module(self):
+        import src.face_detector as fd
+
+        with patch("insightface.app.FaceAnalysis") as analysis:
+            fd.create_face_app(["CPUExecutionProvider"], enable_pose=True)
+
+        assert analysis.call_args.kwargs["allowed_modules"] == [
+            "detection",
+            "recognition",
+            "landmark_3d_68",
+        ]
+
+    def test_detect_faces_captures_optional_pose_and_embedding_norm(
+        self, sample_config, mock_app, base_embedding
+    ):
+        face_plain = MockFace(bbox=[100, 50, 200, 180], det_score=0.9, normed_embedding=base_embedding)
+        face_rich = MockFace(bbox=[250, 50, 350, 180], det_score=0.95, normed_embedding=base_embedding)
+        face_rich.pose = np.array([1.5, -22.0, 3.0], dtype=np.float32)
+        face_rich.embedding = base_embedding * 24.5
+        mock_app.get.return_value = [face_plain, face_rich]
+
+        with patch("src.face_detector._get_insightface_app", return_value=mock_app):
+            detector = FaceDetector(sample_config)
+            frame = np.zeros((480, 640, 3), dtype=np.uint8)
+            detections = detector.detect_faces(frame, timestamp=1.0, frame_number=0)
+
+        assert len(detections) == 2
+        assert detections[0].pose is None
+        assert detections[0].embedding_norm is None
+        assert detections[1].pose == pytest.approx((1.5, -22.0, 3.0))
+        assert detections[1].embedding_norm == pytest.approx(24.5, rel=1e-4)

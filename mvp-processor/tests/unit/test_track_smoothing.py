@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import importlib.util
 from pathlib import Path
 
@@ -76,3 +77,121 @@ def test_untracked_detections_are_ignored() -> None:
 
     assert stats["filled"] == 0
     assert all(d["detections"][0]["contestant_id"] is None for d in data)
+
+
+def _norm(vec: list[float]) -> np.ndarray:
+    arr = np.asarray(vec, dtype=np.float32)
+    return arr / np.linalg.norm(arr)
+
+
+def test_pool_track_embeddings_recovers_weak_track() -> None:
+    # Two frames point symmetrically on opposite sides of [1, 0]; neither clears 0.85 alone,
+    # while their pooled average equals [1, 0] exactly (cosine 1.0).
+    e0 = _norm([0.8, 0.6, 0.0])
+    e1 = _norm([0.8, -0.6, 0.0])
+    data = [
+        {"frame_number": 0, "detections": [{**detection(5), "det_score": 0.9, "bbox": [0.1, 0.1, 0.3, 0.3]}]},
+        {"frame_number": 1, "detections": [{**detection(5), "det_score": 0.9, "bbox": [0.1, 0.1, 0.3, 0.3]}]},
+    ]
+    embeddings = {
+        "frame_number": np.array([0, 1]),
+        "detection_index": np.array([0, 0]),
+        "embeddings": np.stack([e0, e1]),
+    }
+    refs = np.stack([_norm([1.0, 0.0, 0.0]), _norm([0.0, 0.0, 1.0])])
+    stats = module.pool_track_embeddings(
+        data,
+        embeddings,
+        refs,
+        np.array(["7", "9"]),
+        pool_threshold=0.85,
+        min_frames=2,
+        contestant_info={"7": {"name": "Seven", "nickname": "S7"}},
+    )
+    assert stats["filled"] == 2
+    assert stats["tracks_pooled"] == 1
+    for frame in data:
+        d = frame["detections"][0]
+        assert d["contestant_id"] == "7"
+        assert d["match_source"] == "track"
+        assert d["contestant_nickname"] == "S7"
+        assert d["match_score"] > 0.99
+        assert frame["recognitions_count"] == 1
+
+
+def test_pool_track_embeddings_quality_weight_downweights_extreme_pose() -> None:
+    e_frontal = _norm([1.0, 0.0, 0.0])
+    e_profile = _norm([0.0, 1.0, 0.0])
+    data = [
+        {"frame_number": 0, "detections": [{**detection(2), "det_score": 0.9, "bbox": [0.1, 0.1, 0.3, 0.3]}]},
+        {"frame_number": 1, "detections": [{**detection(2), "det_score": 0.9, "bbox": [0.1, 0.1, 0.3, 0.3]}]},
+    ]
+    embeddings = {
+        "frame_number": np.array([0, 1]),
+        "detection_index": np.array([0, 0]),
+        "embeddings": np.stack([e_frontal, e_profile]),
+        "embedding_norm": np.array([25.0, 10.0], dtype=np.float32),
+        "pose": np.array([[0.0, 5.0, 0.0], [0.0, 75.0, 0.0]], dtype=np.float32),
+    }
+    refs = np.stack([_norm([1.0, 0.0, 0.0]), _norm([0.0, 1.0, 0.0])])
+    stats = module.pool_track_embeddings(
+        data,
+        embeddings,
+        refs,
+        np.array(["1", "2"]),
+        pool_threshold=0.7,
+        weight_mode="quality",
+    )
+    assert stats["filled"] == 2
+    assert data[0]["detections"][0]["contestant_id"] == "1"
+
+
+def test_pool_track_embeddings_rejects_ambiguous_margin() -> None:
+    e = _norm([1.0, 1.0, 0.0])
+    data = [
+        {"frame_number": 0, "detections": [{**detection(4), "det_score": 0.9}]},
+        {"frame_number": 1, "detections": [{**detection(4), "det_score": 0.9}]},
+    ]
+    embeddings = {
+        "frame_number": np.array([0, 1]),
+        "detection_index": np.array([0, 0]),
+        "embeddings": np.stack([e, e]),
+    }
+    refs = np.stack([_norm([1.0, 0.99, 0.0]), _norm([0.99, 1.0, 0.0])])
+    stats = module.pool_track_embeddings(
+        data,
+        embeddings,
+        refs,
+        np.array(["1", "2"]),
+        pool_threshold=0.5,
+        min_margin=0.05,
+    )
+    assert stats["filled"] == 0
+    assert data[0]["detections"][0]["contestant_id"] is None
+
+
+def test_pool_track_embeddings_reconcile_outliers_flag() -> None:
+    e_good = _norm([1.0, 0.0, 0.0])
+    data = [
+        {"frame_number": 0, "detections": [{**detection(9, "1", 0.9), "det_score": 0.9}]},
+        {"frame_number": 1, "detections": [{**detection(9, "2", 0.42), "det_score": 0.9}]},
+    ]
+    embeddings = {
+        "frame_number": np.array([0, 1]),
+        "detection_index": np.array([0, 0]),
+        "embeddings": np.stack([e_good, e_good]),
+    }
+    refs = np.stack([_norm([1.0, 0.0, 0.0]), _norm([0.0, 1.0, 0.0])])
+
+    no_rec = module.pool_track_embeddings(
+        data, embeddings, refs, np.array(["1", "2"]), pool_threshold=0.8, reconcile_outliers=False
+    )
+    assert no_rec["reconciled"] == 0
+    assert data[1]["detections"][0]["contestant_id"] == "2"
+
+    with_rec = module.pool_track_embeddings(
+        data, embeddings, refs, np.array(["1", "2"]), pool_threshold=0.8, reconcile_outliers=True
+    )
+    assert with_rec["reconciled"] == 1
+    assert data[1]["detections"][0]["contestant_id"] == "1"
+    assert data[1]["detections"][0]["match_source"] == "track"

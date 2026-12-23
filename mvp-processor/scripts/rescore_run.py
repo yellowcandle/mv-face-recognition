@@ -14,6 +14,7 @@ in that run maps to the new run's box in the same frame at IoU >= 0.5.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 from collections import Counter, defaultdict
@@ -24,7 +25,12 @@ import numpy as np
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from track_smoothing import MATCH_SOURCE_FRAME, smooth_track_identities  # noqa: E402
+from track_smoothing import (  # noqa: E402
+    MATCH_SOURCE_FRAME,
+    POOL_WEIGHT_MODES,
+    pool_track_embeddings,
+    smooth_track_identities,
+)
 
 MIN_BOX_IOU = 0.5
 
@@ -43,8 +49,19 @@ def is_tracked(tracker_id: object) -> bool:
 
 
 def rescore(
-    doc: dict, embeddings: Mapping, ref_embeddings: np.ndarray, ref_ids: np.ndarray, threshold: float
-) -> None:
+    doc: dict,
+    embeddings: Mapping,
+    ref_embeddings: np.ndarray,
+    ref_ids: np.ndarray,
+    threshold: float,
+    *,
+    pool_tracks: bool = False,
+    pool_threshold: float | None = None,
+    pool_min_frames: int = 2,
+    pool_min_margin: float = 0.0,
+    pool_weight_mode: str = "det_score",
+    reconcile_outliers: bool = False,
+) -> dict[str, int]:
     """Replace every detection's identity in `doc`, in place, using the pipeline's rule.
 
     Sets ids and match scores only. Names are cleared, so this result is for measuring, not for
@@ -72,6 +89,19 @@ def rescore(
             det["match_score"] = match_score if accepted else None
             det["match_source"] = MATCH_SOURCE_FRAME if accepted else None
     smooth_track_identities(doc["frame_data"])
+    if pool_tracks:
+        return pool_track_embeddings(
+            doc["frame_data"],
+            embeddings,
+            ref_embeddings,
+            ref_ids,
+            pool_threshold=threshold if pool_threshold is None else pool_threshold,
+            min_frames=pool_min_frames,
+            min_margin=pool_min_margin,
+            weight_mode=pool_weight_mode,
+            reconcile_outliers=reconcile_outliers,
+        )
+    return {"filled": 0, "reconciled": 0, "tracks_pooled": 0, "tracks_considered": 0}
 
 
 def track_claims(frames: list[dict]) -> dict[int, str]:
@@ -134,6 +164,108 @@ def score_labels(labels: list[dict], labelled_frames: list[dict], frames: list[d
     return out
 
 
+def _load_runs(
+    run_dir: Path,
+    labels_dir: Path | None,
+    labelled_metadata_dir: Path | None,
+) -> list[tuple[str, dict, dict, list[dict] | None, list[dict] | None]]:
+    """Load metadata, embeddings, and optional labels for every reel under `run_dir`."""
+    loaded = []
+    for path in sorted(run_dir.rglob("*_metadata.json")):
+        stem = path.name.removesuffix("_metadata.json")
+        emb_path = path.with_name(f"{stem}_embeddings.npz")
+        if not emb_path.is_file():
+            print(f"skipping {stem}: no embeddings file at {emb_path}")
+            continue
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        with np.load(emb_path) as data:
+            emb = {key: data[key] for key in data.files}
+        labels = None
+        old_frames = None
+        if labels_dir and labelled_metadata_dir:
+            label_path = labels_dir / f"{stem}_labels.json"
+            old_path = labelled_metadata_dir / f"{stem}_metadata.json"
+            if not label_path.is_file():
+                print(f"note: skipping label scoring for {stem} (no {label_path.name})")
+            elif not old_path.is_file():
+                print(f"note: skipping label scoring for {stem} (no {old_path.name})")
+            else:
+                label_doc = json.loads(label_path.read_text(encoding="utf-8"))
+                old_doc = json.loads(old_path.read_text(encoding="utf-8"))
+                if label_doc["source"] != run_source(old_doc):
+                    raise SystemExit(f"{stem}: labels are not tied to --labelled-metadata")
+                labels = label_doc["labels"]
+                old_frames = old_doc["frame_data"]
+        loaded.append((stem, doc, emb, labels, old_frames))
+    return loaded
+
+
+def _run_sweep(
+    loaded: list[tuple[str, dict, dict, list[dict] | None, list[dict] | None]],
+    ref_embeddings: np.ndarray,
+    ref_ids: np.ndarray,
+    threshold: float,
+) -> None:
+    """Compare baseline against track-pooling hyperparameter combinations."""
+    configs: list[tuple[str, dict]] = [("baseline", {"pool_tracks": False})]
+    mode_labels = {"uniform": "unif", "det_score": "detS", "det_area": "detA", "quality": "qual"}
+    for mode in ("uniform", "det_score", "det_area"):
+        for p_thresh in (threshold, 0.445, 0.48):
+            for margin in (0.0, 0.05):
+                name = f"{mode_labels[mode]} t={p_thresh:.3f} m={margin:.2f}"
+                configs.append(
+                    (
+                        name,
+                        {
+                            "pool_tracks": True,
+                            "pool_threshold": p_thresh,
+                            "pool_min_frames": 2,
+                            "pool_min_margin": margin,
+                            "pool_weight_mode": mode,
+                            "reconcile_outliers": False,
+                        },
+                    )
+                )
+    for p_thresh in (threshold, 0.445):
+        configs.append(
+            (
+                f"detS rec t={p_thresh:.3f} m=0.05",
+                {
+                    "pool_tracks": True,
+                    "pool_threshold": p_thresh,
+                    "pool_min_frames": 2,
+                    "pool_min_margin": 0.05,
+                    "pool_weight_mode": "det_score",
+                    "reconcile_outliers": True,
+                },
+            )
+        )
+
+    header = (
+        f"{'config':<26} {'right':>5} {'mis':>4} {'miss':>4} {'imp':>4} {'rej':>4} "
+        f"{'bx_ok':>6} {'bx_wr':>6} {'bx_no':>6} {'str_n':>6} {'recog':>6} {'filled':>6} {'recon':>5}"
+    )
+    print(header)
+    print("-" * len(header))
+    for name, kwargs in configs:
+        total: Counter = Counter()
+        for _stem, base_doc, emb, labels, old_frames in loaded:
+            doc = copy.deepcopy(base_doc)
+            stats = rescore(doc, emb, ref_embeddings, ref_ids, threshold, **kwargs)
+            after = [d["contestant_id"] for f in doc["frame_data"] for d in f["detections"]]
+            total["recognitions"] += sum(a is not None for a in after)
+            total["filled"] += stats["filled"]
+            total["reconciled"] += stats["reconciled"]
+            if labels is not None and old_frames is not None:
+                total += score_labels(labels, old_frames, doc["frame_data"])
+        print(
+            f"{name:<26} {total['right']:>5} {total['misnamed']:>4} {total['missed']:>4} "
+            f"{total['impostor']:>4} {total['rejected']:>4} {total['boxes_right']:>6} "
+            f"{total['boxes_wrong']:>6} {total['boxes_none']:>6} {total['stranger_boxes_named']:>6} "
+            f"{total['recognitions']:>6} {total['filled']:>6} {total['reconciled']:>5}"
+        )
+
+
 def main() -> None:
     """Re-score every run under --run and print a row per reel."""
     root = Path(__file__).resolve().parents[1]
@@ -146,20 +278,44 @@ def main() -> None:
     )
     ap.add_argument("--labels", type=Path)
     ap.add_argument("--labelled-metadata", type=Path)
+    ap.add_argument("--pool-tracks", action="store_true")
+    ap.add_argument("--pool-threshold", type=float, default=None)
+    ap.add_argument("--pool-min-frames", type=int, default=2)
+    ap.add_argument("--pool-min-margin", type=float, default=0.0)
+    ap.add_argument(
+        "--pool-weight-mode", choices=POOL_WEIGHT_MODES, default="det_score"
+    )
+    ap.add_argument("--reconcile-outliers", action="store_true")
+    ap.add_argument("--sweep-pooling", action="store_true")
     args = ap.parse_args()
     if bool(args.labels) != bool(args.labelled_metadata):
         ap.error("--labels and --labelled-metadata go together")
 
     refs = np.load(args.references)
     print(f"{len(refs['embeddings'])} references, threshold {args.threshold}")
+    loaded = _load_runs(args.run, args.labels, args.labelled_metadata)
+
+    if args.sweep_pooling:
+        labelled = [item for item in loaded if item[3] is not None]
+        _run_sweep(labelled, refs["embeddings"], refs["contestant_ids"], args.threshold)
+        return
+
     total: Counter = Counter()
-    for path in sorted(args.run.rglob("*_metadata.json")):
-        stem = path.name.removesuffix("_metadata.json")
-        doc = json.loads(path.read_text(encoding="utf-8"))
+    for stem, base_doc, emb, labels, old_frames in loaded:
+        doc = copy.deepcopy(base_doc)
         before = [d["contestant_id"] for f in doc["frame_data"] for d in f["detections"]]
-        rescore(
-            doc, np.load(path.with_name(f"{stem}_embeddings.npz")),
-            refs["embeddings"], refs["contestant_ids"], args.threshold,
+        stats = rescore(
+            doc,
+            emb,
+            refs["embeddings"],
+            refs["contestant_ids"],
+            args.threshold,
+            pool_tracks=args.pool_tracks,
+            pool_threshold=args.pool_threshold,
+            pool_min_frames=args.pool_min_frames,
+            pool_min_margin=args.pool_min_margin,
+            pool_weight_mode=args.pool_weight_mode,
+            reconcile_outliers=args.reconcile_outliers,
         )
         after = [d["contestant_id"] for f in doc["frame_data"] for d in f["detections"]]
         row = Counter(
@@ -167,14 +323,11 @@ def main() -> None:
             changed=sum(a != b for a, b in zip(after, before)),
             tracks_named=len(track_claims(doc["frame_data"])),
         )
-        if args.labels and args.labelled_metadata:
-            labels = json.loads((args.labels / f"{stem}_labels.json").read_text(encoding="utf-8"))
-            old = json.loads(
-                (args.labelled_metadata / f"{stem}_metadata.json").read_text(encoding="utf-8")
-            )
-            if labels["source"] != run_source(old):
-                raise SystemExit(f"{stem}: labels are not tied to --labelled-metadata")
-            row += score_labels(labels["labels"], old["frame_data"], doc["frame_data"])
+        if args.pool_tracks:
+            row["pool_filled"] = stats["filled"]
+            row["pool_reconciled"] = stats["reconciled"]
+        if labels is not None and old_frames is not None:
+            row += score_labels(labels, old_frames, doc["frame_data"])
         print(stem.split("-")[0], dict(sorted(row.items())))
         total += row
     print("all", dict(sorted(total.items())))

@@ -131,6 +131,8 @@ def build(
     out_dir: Path,
     promoted_dirs: list[Path] | None = None,
     include_conflicting: bool = False,
+    recognizer: str = "buffalo_l",
+    recognizer_onnx: Path | None = None,
 ) -> dict:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from face_detector import create_face_app
@@ -138,7 +140,14 @@ def build(
     providers = os.environ.get(
         "INSIGHTFACE_PROVIDERS", "CoreMLExecutionProvider,CPUExecutionProvider"
     ).split(",")
-    app = create_face_app(providers)
+    encoder = None
+    if recognizer_onnx is not None:
+        from recognition_models import OnnxFaceEncoder
+
+        encoder = OnnxFaceEncoder(recognizer_onnx, spec=recognizer, providers=providers)
+        app = create_face_app(providers, allowed_modules=["detection"])
+    else:
+        app = create_face_app(providers)
 
     entries = []
     for photos_dir in photos_dirs:
@@ -172,7 +181,15 @@ def build(
             dropped["multi_face"] += 1
             continue
 
-        rows.append(np.asarray(faces[0].normed_embedding, dtype=np.float32))
+        if encoder is not None:
+            emb, _norm = encoder.encode_face(
+                image,
+                getattr(faces[0], "kps", None),
+                bbox=tuple(float(v) for v in faces[0].bbox),
+            )
+            rows.append(emb)
+        else:
+            rows.append(np.asarray(faces[0].normed_embedding, dtype=np.float32))
         cids.append(cid)
         # Trees can both hold `contestant_<id>/`, so the stored path names its tree.
         owner = next(tree for tree in photos_dirs if tree in path.parents)
@@ -285,6 +302,7 @@ def build(
         per_contestant[c] += 1
     manifest = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "recognizer": recognizer,
         "photo_count": len(entries),
         "reference_count": int(len(embeddings)),
         "contestant_count": len(per_contestant),
@@ -322,9 +340,28 @@ def main() -> None:
         default=None,
         help="human-verified vectors from scripts/promote_flags.py; omit to build from photos only",
     )
+    ap.add_argument(
+        "--recognizer",
+        choices=("buffalo_l", "glintr100", "adaface"),
+        default="buffalo_l",
+        help="recognition backbone name (controls preprocessing and manifest metadata)",
+    )
+    ap.add_argument(
+        "--recognizer-onnx",
+        type=Path,
+        default=None,
+        help="optional path to an ONNX recognition checkpoint (uses detection-only SCRFD)",
+    )
     args = ap.parse_args()
 
-    m = build(args.photos, args.out, args.promoted, include_conflicting=args.include_conflicting)
+    m = build(
+        args.photos,
+        args.out,
+        args.promoted,
+        include_conflicting=args.include_conflicting,
+        recognizer=args.recognizer,
+        recognizer_onnx=args.recognizer_onnx,
+    )
     print(
         f"\n{m['reference_count']} references across {m['contestant_count']} contestants "
         f"from {m['photo_count']} photos"
