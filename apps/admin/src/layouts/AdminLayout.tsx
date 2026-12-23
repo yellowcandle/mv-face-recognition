@@ -64,32 +64,72 @@ export function AdminLayout() {
   const { pathname } = useLocation();
   useEffect(() => setMenuOpen(false), [pathname]);
 
+  const modePill =
+    status === 'offline'
+      ? {
+          dot: 'bg-stamp',
+          label: 'API 離線',
+          style: 'border-stamp/50 bg-ground text-stamp',
+          title: '無法連線至 API，請確認本機服務或網路狀態',
+        }
+      : status === 'checking'
+        ? {
+            dot: 'animate-pulse bg-ink-muted',
+            label: '檢查連線…',
+            style: 'border-carbon-deep/15 bg-ground text-ink-muted',
+            title: '正在確認後端執行模式',
+          }
+        : mode === 'edge'
+          ? {
+              dot: 'bg-carbon-deep',
+              label: '雲端 KV · 唯讀重建',
+              style: 'border-carbon-deep/20 bg-ground text-carbon',
+              title: `${window.location.host} · 旗標、標註與 HF 工作寫入 KV；本機檔案重建需切換至本機 API`,
+            }
+          : {
+              dot: 'bg-carbon-deep',
+              label: '本機 API · 完整讀寫',
+              style: 'border-carbon-deep/33 bg-paper-light text-carbon-deep',
+              title: '127.0.0.1:8000 · 可讀寫本機輸出與重建向量快取',
+            };
+
   return (
     <div className="flex h-full flex-col bg-ground lg:flex-row">
       <nav
         aria-label="後台選單"
-        className="flex shrink-0 flex-col border-b border-carbon-deep/13 bg-tint px-3 py-2 lg:w-60 lg:gap-6 lg:border-b-0 lg:border-r lg:pb-4 lg:pt-6"
+        className="flex shrink-0 flex-col border-b border-carbon-deep/13 bg-tint px-3 py-2 lg:w-60 lg:gap-5 lg:border-b-0 lg:border-r lg:pb-4 lg:pt-6"
       >
-        <div className="flex flex-row items-center justify-between gap-3 px-2.5 lg:items-start">
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="truncate font-serif text-[16px] font-bold leading-tight text-carbon-deep">
-              MV Face Recognition
-            </span>
-            <span className="font-kai text-[12px] leading-tight text-ink-muted">後台 · 存根</span>
+        <div className="flex flex-col gap-2 px-2.5">
+          <div className="flex flex-row items-center justify-between gap-3 lg:items-start">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate font-serif text-[17px] font-black leading-tight text-carbon-deep">
+                MV Face Recognition
+              </span>
+              <span className="font-mono text-[12px] leading-tight text-ink-muted">
+                後台 · 存根
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-expanded={menuOpen}
+              aria-controls="admin-menu"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="flex h-11 shrink-0 flex-row items-center gap-2 rounded-md px-3 font-kai text-[14px] text-carbon hover:bg-ground/60 lg:hidden"
+            >
+              <Menu size={16} aria-hidden="true" className="text-carbon-soft" />
+              選單
+              {pending > 0 ? (
+                <span className="font-mono text-[12px] tabular-nums text-stamp">{pending}</span>
+              ) : null}
+            </button>
           </div>
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="admin-menu"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="flex h-11 shrink-0 flex-row items-center gap-2 rounded-md px-3 font-kai text-[14px] text-carbon hover:bg-ground/60 lg:hidden"
+          <div
+            title={modePill.title}
+            className={`inline-flex w-fit max-w-full flex-row items-center gap-1.5 rounded border px-2 py-1 font-kai text-[12px] font-semibold leading-none ${modePill.style}`}
           >
-            <Menu size={16} aria-hidden="true" className="text-carbon-soft" />
-            選單
-            {pending > 0 ? (
-              <span className="font-mono text-[12px] tabular-nums text-stamp">{pending}</span>
-            ) : null}
-          </button>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${modePill.dot}`} />
+            <span className="truncate">{modePill.label}</span>
+          </div>
         </div>
 
         <div

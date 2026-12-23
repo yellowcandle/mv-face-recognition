@@ -4,7 +4,7 @@
    outside it, so utilities used only there were never emitted. Scan it explicitly. */
 @source '../../shared';
 
-/* 點唱單 — the request slip. Ground, carbon copy, carbon ink, stamp red. */
+/* 造星畫報 — V3 editorial zine. Warm ground, carbon ink, vermilion stamp, dark stage for 播放. */
 @theme {
   --font-sans: 'Noto Sans TC', system-ui, sans-serif;
   --font-serif: 'Noto Serif TC', serif;
@@ -12,21 +12,27 @@
   --font-kai: 'Noto Sans TC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-paper: #e7e7e3;
-  --color-paper-light: #fdfdfb;
-  --color-paper-dark: #e2e2de;
-  --color-paper-deep: #d7d7d2;
+  --color-paper: #e8e5dd;
+  --color-paper-light: #ffffff;
+  --color-paper-dark: #dedad0;
+  --color-paper-deep: #d2cdc2;
   --color-copy: #d8dee2;
-  --color-carbon: #1a1b1d;
-  --color-carbon-deep: #0d0e0f;
+  --color-carbon: #222428;
+  --color-carbon-deep: #111214;
   --color-carbon-soft: #5b5f63;
-  --color-stamp: #a93b2b;
+  --color-stamp: #b83324;
   --color-ledger: #7b7e81;
 
-  /* Paper-white ground, near-black ink, vermilion as the only accent. */
-  --color-ground: #fbfbf9;
-  --color-tint: #f1f1ee;
+  /* Warm editorial ground, near-black ink, vermilion as the only accent. */
+  --color-ground: #faf8f4;
+  --color-tint: #f0ede6;
   --color-ink-muted: #6a6d70;
+
+  /* Dark theater tokens for the 播放 screening room. */
+  --color-stage: #0d0e0f;
+  --color-stage-panel: #17191c;
+  --color-stage-ink: #f7f6f2;
+  --color-stage-muted: #9ca0a6;
 }
 
 html,

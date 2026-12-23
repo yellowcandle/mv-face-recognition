@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   AdminErrorNotice,
+  BAND_CUTOFFS,
   Button,
   Card,
   FaceCrop,
@@ -11,7 +12,9 @@ import {
   Masthead,
   Stamp,
   adminFetch,
+  adminPlayerHref,
   assertOk,
+  formatMmSs,
   useContestants,
   useVideos,
   videoShortName,
@@ -109,6 +112,33 @@ interface Track {
 type DenseMetadata = Omit<VideoMetadata, 'video_info'> & {
   video_info: VideoInfo & { processing_date?: string };
 };
+
+/** Tracks with multiple voted identities or a claim below the high-confidence band. */
+function isAmbiguousTrack(track: Track): boolean {
+  return (
+    track.votes.length > 1 ||
+    (track.claim !== null &&
+      track.representative.match_score !== null &&
+      track.representative.match_score < BAND_CUTOFFS.high)
+  );
+}
+
+type TrackMode = 'all' | 'unlabelled' | 'claimed' | 'ambiguous';
+
+const TRACK_MODES: Array<{ key: TrackMode; label: string; title?: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'unlabelled', label: '未標註' },
+  {
+    key: 'claimed',
+    label: '模型已命名',
+    title: '只列系統已命名的軌跡，按配對分數由高到低排序',
+  },
+  {
+    key: 'ambiguous',
+    label: '存疑 / 多票',
+    title: '多於一個候選身分，或最高配對分數低於「清楚」門檻的軌跡',
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Layout constants
@@ -817,26 +847,48 @@ export function Labelling() {
   // ---- filters -----------------------------------------------------------
 
   const [query, setQuery] = useState('');
-  const [unlabelledOnly, setUnlabelledOnly] = useState(false);
-  const [claimedOnly, setClaimedOnly] = useState(false);
+  const [trackMode, setTrackMode] = useState<TrackMode>('all');
+  const [hideLabelled, setHideLabelled] = useState(false);
   const [verdictFilter, setVerdictFilter] = useState<'all' | Verdict>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [videoId, query, unlabelledOnly, claimedOnly, verdictFilter]);
+  }, [videoId, query, trackMode, hideLabelled, verdictFilter]);
+
+  const sampleSet = useMemo(
+    () =>
+      requestedTracks && videoId === requestedVideoId
+        ? new Set(requestedTracks.split(',').map(Number))
+        : null,
+    [requestedTracks, videoId, requestedVideoId],
+  );
+
+  const baseTracks = useMemo(
+    () => (sampleSet ? tracks.filter((track) => sampleSet.has(track.tracker_id)) : tracks),
+    [tracks, sampleSet],
+  );
+
+  const trackModeCounts = useMemo(
+    () => ({
+      all: baseTracks.length,
+      unlabelled: baseTracks.filter((track) => !activeLabels[track.key]).length,
+      claimed: baseTracks.filter((track) => track.claim !== null).length,
+      ambiguous: baseTracks.filter(isAmbiguousTrack).length,
+    }),
+    [baseTracks, activeLabels],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const sample =
-      requestedTracks && videoId === requestedVideoId
-        ? new Set(requestedTracks.split(',').map(Number))
-        : null;
-    const rows = tracks.filter((track) => {
+    const rows = baseTracks.filter((track) => {
       const label = activeLabels[track.key];
-      if (sample && !sample.has(track.tracker_id)) return false;
-      if (claimedOnly && !track.claim) return false;
-      if (unlabelledOnly && label) return false;
+      if (trackMode === 'unlabelled' && label) return false;
+      if (trackMode === 'claimed' && !track.claim) return false;
+      if (trackMode === 'ambiguous' && !isAmbiguousTrack(track)) return false;
+      if ((trackMode === 'claimed' || trackMode === 'ambiguous') && hideLabelled && label) {
+        return false;
+      }
       if (verdictFilter !== 'all' && label?.verdict !== verdictFilter) return false;
       if (!q) return true;
       return (
@@ -847,7 +899,7 @@ export function Labelling() {
       );
     });
     // Highest cosine first: the claimed-track sample is meant to see the riskiest claims first.
-    if (claimedOnly) {
+    if (trackMode === 'claimed') {
       rows.sort((a, b) => {
         const sa = a.representative.match_score;
         const sb = b.representative.match_score;
@@ -858,17 +910,7 @@ export function Labelling() {
       });
     }
     return rows;
-  }, [
-    tracks,
-    activeLabels,
-    query,
-    unlabelledOnly,
-    claimedOnly,
-    verdictFilter,
-    requestedTracks,
-    requestedVideoId,
-    videoId,
-  ]);
+  }, [baseTracks, activeLabels, query, trackMode, hideLabelled, verdictFilter]);
 
   // ---- the sheet ---------------------------------------------------------
 
@@ -1285,34 +1327,47 @@ export function Labelling() {
 
         {labelable && (
           <>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-kai text-[13px]">
-              <label
-                className={`flex cursor-pointer items-center gap-1.5 max-sm:min-h-11 ${
-                  unlabelledOnly ? 'text-carbon' : 'text-carbon-soft'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={unlabelledOnly}
-                  onChange={(e) => setUnlabelledOnly(e.target.checked)}
-                  className="size-4 cursor-pointer accent-carbon"
-                />
-                只看未標註
-              </label>
-              <label
-                className={`flex cursor-pointer items-center gap-1.5 max-sm:min-h-11 ${
-                  claimedOnly ? 'text-carbon' : 'text-carbon-soft'
-                }`}
-                title="只列系統已命名的軌跡，按配對分數排序，風險最高的先看"
-              >
-                <input
-                  type="checkbox"
-                  checked={claimedOnly}
-                  onChange={(e) => setClaimedOnly(e.target.checked)}
-                  className="size-4 cursor-pointer accent-carbon"
-                />
-                只看系統已命名（分數高先）
-              </label>
+            <div className="flex flex-wrap items-center gap-2 font-kai text-[13px]">
+              {TRACK_MODES.map((m) => {
+                const active = trackMode === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    aria-pressed={active}
+                    title={m.title}
+                    onClick={() => setTrackMode(m.key)}
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 transition-colors max-sm:min-h-11 ${
+                      active
+                        ? 'border-carbon-deep bg-carbon-deep font-bold text-paper-light'
+                        : 'border-carbon-deep/20 bg-paper-light text-carbon hover:bg-tint'
+                    }`}
+                  >
+                    <span>{m.label}</span>
+                    <span
+                      className={`font-mono text-[12px] font-normal tabular-nums ${
+                        active ? 'text-paper-light/80' : 'text-ink-muted'
+                      }`}
+                    >
+                      {trackModeCounts[m.key]}
+                    </span>
+                  </button>
+                );
+              })}
+              {(trackMode === 'claimed' || trackMode === 'ambiguous') && (
+                <button
+                  type="button"
+                  aria-pressed={hideLabelled}
+                  onClick={() => setHideLabelled((v) => !v)}
+                  className={`inline-flex items-center rounded border px-2.5 py-1 transition-colors max-sm:min-h-11 ${
+                    hideLabelled
+                      ? 'border-stamp bg-stamp font-semibold text-paper-light'
+                      : 'border-carbon-deep/20 bg-ground text-carbon-soft hover:bg-tint'
+                  }`}
+                >
+                  隱藏已標註
+                </button>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -1579,6 +1634,14 @@ export function Labelling() {
                 第 {openTrack.representative.frame_number} 格 · 偵測{' '}
                 {openTrack.representative.detection_index}
               </div>
+              {videoId ? (
+                <Link
+                  to={adminPlayerHref({ videoId, timestamp: openTrack.representative.timestamp })}
+                  className="font-kai text-[12px] font-semibold text-stamp hover:underline"
+                >
+                  在播放開啟 {formatMmSs(openTrack.representative.timestamp)} →
+                </Link>
+              ) : null}
               <div className="h-1" />
               <div className="font-kai">系統認為</div>
               {openTrack.claim ? (

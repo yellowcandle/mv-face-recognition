@@ -1,11 +1,13 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useEffect, useRef } from 'react';
 import { BAND_STAMP, bandFor, detectionWord } from '../../lib/bands';
-import { formatMmSs } from '../../lib/format';
+import { buildAppearanceSegments, segmentsToPercents } from '../../lib/segments';
+import type { AppearanceSegment } from '../../lib/segments';
 
 interface Appearance {
   timestamp: number;
   frame_number: number;
   match_score: number | null; // raw cosine; null when an accepted flag named this appearance
+  match_source?: 'flag' | 'frame' | 'track' | null;
   bbox: [number, number, number, number]; // frame fractions, canonical [x1, y1, x2, y2]
 }
 
@@ -18,140 +20,181 @@ interface ContestantData {
   contestant_info: { id: string; name: string; nickname: string };
 }
 
-interface ContestantTimelineProps {
+export interface ContestantTimelineProps {
   contestantTimeline: Record<string, ContestantData>;
   duration: number;
   currentTime: number;
   onSeek: (time: number) => void;
+  activeContestantId?: string | null;
+  onSelectContestant?: (contestantId: string) => void;
 }
 
-interface Segment {
-  start: number;
-  end: number;
+interface TimelineEntry {
+  key: string;
+  data: ContestantData;
+  segments: AppearanceSegment[];
 }
 
-function buildSegments(appearances: Appearance[], gap = 1.0): Segment[] {
-  if (appearances.length === 0) return [];
-
-  const sorted = [...appearances].sort((a, b) => a.timestamp - b.timestamp);
-  const segments: Segment[] = [];
-  let start = sorted[0].timestamp;
-  let end = sorted[0].timestamp;
-
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i].timestamp - end < gap) {
-      end = sorted[i].timestamp;
-    } else {
-      segments.push({ start, end });
-      start = sorted[i].timestamp;
-      end = sorted[i].timestamp;
-    }
-  }
-  segments.push({ start, end });
-  return segments;
+interface TimelineRowProps {
+  entry: TimelineEntry;
+  duration: number;
+  isActive: boolean;
+  currentTimeRef: React.RefObject<number>;
+  onSeek: (time: number) => void;
+  onSelectContestant?: (contestantId: string) => void;
 }
+
+const TimelineRow = React.memo(function TimelineRow({
+  entry,
+  duration,
+  isActive,
+  currentTimeRef,
+  onSeek,
+  onSelectContestant,
+}: TimelineRowProps) {
+  const nickname = entry.data.contestant_info.nickname || entry.data.contestant_info.name;
+  const titleText =
+    entry.data.average_match_score == null
+      ? `${nickname} · ${detectionWord({ match_source: 'flag', match_score: null })}`
+      : `${nickname} · 平均 ${entry.data.average_match_score.toFixed(2)} ${BAND_STAMP[bandFor(entry.data.average_match_score)].word}`;
+
+  const segmentBars = useMemo(
+    () => segmentsToPercents(entry.segments, duration, 0.3),
+    [entry.segments, duration],
+  );
+
+  const handleBarClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (duration <= 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      onSeek(ratio * duration);
+    },
+    [duration, onSeek],
+  );
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (duration <= 0) return;
+      const now = currentTimeRef.current ?? 0;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        onSeek(Math.max(0, Math.min(duration, now + (e.key === 'ArrowRight' ? 5 : -5))));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        onSeek(entry.segments[0]?.start ?? 0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        onSeek(entry.segments[entry.segments.length - 1]?.start ?? duration);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const next = entry.segments.find((seg) => seg.start > now + 0.2) ?? entry.segments[0];
+        if (next) onSeek(next.start);
+      }
+    },
+    [duration, currentTimeRef, onSeek, entry.segments],
+  );
+
+  return (
+    <div
+      className={`flex h-9 items-center gap-2 border-b border-carbon-deep/13 px-1 transition-colors ${
+        isActive ? 'bg-stamp/6' : ''
+      }`}
+    >
+      {onSelectContestant ? (
+        <button
+          type="button"
+          onClick={() => onSelectContestant(entry.key)}
+          aria-pressed={isActive}
+          title={titleText}
+          className={`w-16 shrink-0 cursor-pointer truncate text-left font-kai text-[12px] transition-colors ${
+            isActive ? 'font-bold text-stamp' : 'text-carbon-soft hover:text-carbon-deep'
+          }`}
+        >
+          {nickname}
+        </button>
+      ) : (
+        <div
+          className={`w-16 shrink-0 truncate font-kai text-[12px] ${
+            isActive ? 'font-bold text-stamp' : 'text-carbon-soft'
+          }`}
+          title={titleText}
+        >
+          {nickname}
+        </div>
+      )}
+
+      <div
+        role="slider"
+        tabIndex={duration > 0 ? 0 : -1}
+        aria-label={`${nickname} 時間軸，共 ${entry.data.total_appearances} 次出場`}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(entry.segments[0]?.start ?? 0)}
+        className="relative h-5 flex-1 cursor-pointer overflow-hidden rounded-xs bg-tint"
+        onClick={handleBarClick}
+        onKeyDown={handleKeyDown}
+      >
+        {segmentBars.map((bar, i) => (
+          <div
+            key={i}
+            className={`absolute top-0 h-full ${isActive ? 'bg-stamp' : 'bg-carbon-soft'}`}
+            style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
+          />
+        ))}
+
+        <div
+          className="pointer-events-none absolute top-0 z-10 h-full w-0.5 bg-stamp"
+          style={{ left: 'var(--playhead-pct)' }}
+        />
+      </div>
+    </div>
+  );
+});
 
 export const ContestantTimeline = React.memo(function ContestantTimeline({
   contestantTimeline,
   duration,
   currentTime,
   onSeek,
+  activeContestantId = null,
+  onSelectContestant,
 }: ContestantTimelineProps) {
-  const entries = useMemo(() => {
+  const currentTimeRef = useRef(currentTime);
+  useEffect(() => {
+    currentTimeRef.current = currentTime;
+  }, [currentTime]);
+
+  const entries = useMemo<TimelineEntry[]>(() => {
     return Object.entries(contestantTimeline).map(([key, data]) => ({
       key,
       data,
-      segments: buildSegments(data.appearances),
+      segments: buildAppearanceSegments(data.appearances, 1.0),
     }));
   }, [contestantTimeline]);
 
-  const handleBarClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>, _entry: (typeof entries)[number]) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const ratio = x / rect.width;
-      onSeek(ratio * duration);
-    },
-    [duration, onSeek],
-  );
-
-  const playheadPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const playheadPercent =
+    duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
 
   return (
     <div className="flex w-full flex-col gap-2">
       <h3 className="font-kai text-[18px] font-normal text-carbon-deep">參賽者時間軸</h3>
 
-      <div className="max-h-[180px] overflow-y-auto">
+      <div
+        className="max-h-[220px] overflow-y-auto"
+        style={{ '--playhead-pct': `${playheadPercent}%` } as React.CSSProperties}
+      >
         {entries.map((entry) => (
-          <div
+          <TimelineRow
             key={entry.key}
-            className="flex h-9 items-center gap-2 border-b border-carbon-deep/13"
-          >
-            <div
-              className="w-16 shrink-0 truncate font-kai text-[12px] text-carbon-soft"
-              title={
-                entry.data.average_match_score == null
-                  ? `${entry.data.contestant_info.nickname} · ${detectionWord({ match_source: 'flag', match_score: null })}`
-                  : `${entry.data.contestant_info.nickname} · 平均 ${entry.data.average_match_score.toFixed(2)} ${BAND_STAMP[bandFor(entry.data.average_match_score)].word}`
-              }
-            >
-              {entry.data.contestant_info.nickname}
-            </div>
-
-            <div
-              role="slider"
-              tabIndex={duration > 0 ? 0 : -1}
-              aria-label={`${entry.data.contestant_info.nickname} 時間軸`}
-              aria-valuemin={0}
-              aria-valuemax={Math.round(duration)}
-              aria-valuenow={Math.round(currentTime)}
-              aria-valuetext={formatMmSs(currentTime)}
-              className="relative h-5 flex-1 cursor-pointer overflow-hidden rounded-xs bg-tint"
-              onClick={(e) => handleBarClick(e, entry)}
-              onKeyDown={(e) => {
-                if (duration <= 0) return;
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  onSeek(
-                    Math.max(
-                      0,
-                      Math.min(duration, currentTime + (e.key === 'ArrowRight' ? 5 : -5)),
-                    ),
-                  );
-                } else if (e.key === 'Home') {
-                  e.preventDefault();
-                  onSeek(entry.segments[0]?.start ?? 0);
-                } else if (e.key === 'End') {
-                  e.preventDefault();
-                  onSeek(entry.segments[entry.segments.length - 1]?.start ?? duration);
-                } else if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  const next =
-                    entry.segments.find((seg) => seg.start > currentTime + 0.2) ??
-                    entry.segments[0];
-                  if (next) onSeek(next.start);
-                }
-              }}
-            >
-              {entry.segments.map((seg, i) => {
-                if (duration <= 0) return null;
-                const left = (seg.start / duration) * 100;
-                const width = Math.max(((seg.end - seg.start) / duration) * 100, 0.3);
-                return (
-                  <div
-                    key={i}
-                    className="absolute top-0 h-full bg-carbon-soft"
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                  />
-                );
-              })}
-
-              <div
-                className="pointer-events-none absolute top-0 z-10 h-full w-0.5 bg-stamp"
-                style={{ left: `${playheadPercent}%` }}
-              />
-            </div>
-          </div>
+            entry={entry}
+            duration={duration}
+            isActive={activeContestantId != null && entry.key === activeContestantId}
+            currentTimeRef={currentTimeRef}
+            onSeek={onSeek}
+            onSelectContestant={onSelectContestant}
+          />
         ))}
       </div>
     </div>

@@ -147,13 +147,18 @@ export function StreetPhotos() {
     // and they shrink into it — the tables would collapse to their borders.
     <div className="min-h-full flex-1">
       <div className="flex flex-col gap-6 px-4 pb-10 pt-6 sm:px-14 sm:pt-8">
-        <Masthead title="街拍" hint="街拍、正面合照與 23 秒原片 · 同一套管線逐格試跑">
+        <Masthead
+          rule
+          overline="SPECIAL REPORT · 街拍判讀"
+          title="街拍"
+          hint="街拍、正面合照與 23 秒原片 · 同一套管線逐格試跑"
+        >
           <span className="font-mono text-[12px] tabular-nums">2026-11-15</span>
         </Masthead>
 
         {/* Arrival block: most readers come from a link on the original Threads post, asking what
             this group is. Answer that first, then route them into the site proper. */}
-        <div className="flex flex-col gap-3 border-l border-carbon-deep/33 bg-tint/50 py-4 pl-5 pr-4">
+        <div className="flex flex-col gap-3 rounded border border-carbon-deep/15 border-t-2 border-t-carbon-deep bg-paper-light p-5 sm:p-6">
           <span className="font-kai text-[13px] font-bold tracking-wide text-stamp">答案</span>
           <p className="font-serif text-[18px] leading-snug text-carbon-deep sm:text-[28px]">
             銅鑼灣那一班「疑似女團」，是《全民造星 IV》的參賽者。

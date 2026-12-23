@@ -1,3 +1,4 @@
+import { buildAppearanceSegments, type AppearanceSegment } from '../lib/segments';
 import type { ContestantTimelineEntry, FrameData } from '../types';
 
 export type LedgerSort = 'appearances' | 'avgMatchScore';
@@ -14,6 +15,8 @@ export interface LedgerRow {
   decided: boolean;
   firstSeen: number;
   lastSeen: number;
+  /** Contiguous appearance intervals grouped with a 1.0s gap tolerance. */
+  segments: AppearanceSegment[];
   /** Where `/api/faces/crop` finds this contestant's best face in the reel. */
   crop: { frameNumber: number; detectionIndex: number } | null;
 }
@@ -51,6 +54,7 @@ export function ledgerRows(
         decided: !best && (info.appearances ?? []).some((a) => a.match_source === 'flag'),
         firstSeen: info.first_appearance,
         lastSeen: info.last_appearance,
+        segments: buildAppearanceSegments(info.appearances, 1.0),
         crop:
           shown && detectionIndex >= 0 ? { frameNumber: shown.frame_number, detectionIndex } : null,
       };

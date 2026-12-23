@@ -27,6 +27,8 @@ interface PlayerProps {
   apiBase: string;
   /** Video to open on mount. Falls back to the first video when absent or unmatched. */
   initialVideoId?: string | null;
+  /** Timestamp in seconds to seek to once the requested video's metadata loads. */
+  initialTimestamp?: number | null;
 }
 
 /** A flag's state on the slip. Decided flags were decided by a human, so they tilt. */
@@ -36,7 +38,12 @@ const FLAG_STATUS = {
   rejected: { word: '作廢', tone: 'muted', tilt: true },
 } as const;
 
-export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
+export function Player({
+  mode,
+  apiBase,
+  initialVideoId = null,
+  initialTimestamp = null,
+}: PlayerProps) {
   // Flagging is an admin act. The deployed Worker is read-only and no longer serves the flag
   // routes at all (ADR 0003), so this single derivation decides what the player offers — and
   // whether it even asks for flagged faces.
@@ -60,8 +67,9 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
   const facesSeqRef = useRef(0);
   const metadataAbortRef = useRef<AbortController | null>(null);
   const filterAbortRef = useRef<AbortController | null>(null);
-  // A flag can point at another video: the seek waits for that video's metadata to load.
+  // A flag or route link can point at another video: the seek waits for that video's metadata.
   const pendingSeekRef = useRef<{ videoId: string; time: number } | null>(null);
+  const appliedInitialRouteRef = useRef<string | null>(null);
 
   // Video state
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
@@ -111,12 +119,32 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
   const viewerMeta = useViewerMetadata(apiBase, viewerVideoId);
   const lastViewerFrameRef = useRef<string | null>(null);
 
-  // Auto-select the requested video, else the first
+  // Auto-select the requested video and queue any `?t=` seek once per route pair.
   useEffect(() => {
-    if (videos.length > 0 && !selectedVideo) {
-      void handleSelectVideo(pickInitialVideo(videos, initialVideoId)!);
+    if (videos.length === 0) return;
+    const target = pickInitialVideo(videos, initialVideoId)!;
+    const validTime =
+      typeof initialTimestamp === 'number' &&
+      Number.isFinite(initialTimestamp) &&
+      initialTimestamp >= 0
+        ? initialTimestamp
+        : null;
+    const routeKey = `${target.id}:${validTime ?? ''}`;
+    if (appliedInitialRouteRef.current === routeKey) return;
+    appliedInitialRouteRef.current = routeKey;
+
+    if (!selectedVideo || selectedVideo.id !== target.id) {
+      pendingSeekRef.current = validTime !== null ? { videoId: target.id, time: validTime } : null;
+      void handleSelectVideo(target);
+    } else if (validTime !== null) {
+      const el = getVideoEl();
+      if (el && el.readyState >= 1) {
+        handleSeek(validTime);
+      } else {
+        pendingSeekRef.current = { videoId: target.id, time: validTime };
+      }
     }
-  }, [videos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [videos, initialVideoId, initialTimestamp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Helpers ---
 

@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { Search } from 'lucide-react';
 import {
   AdminErrorNotice,
@@ -6,6 +7,7 @@ import {
   DetectionStamp,
   Masthead,
   Stamp,
+  adminPlayerHref,
   assertOk,
   formatMmSs,
   isFlagDecision,
@@ -25,17 +27,18 @@ interface Appearance {
   match_source?: 'flag';
 }
 
-interface ContestantStats {
-  total_appearances: number;
-  screen_time_seconds: number;
-  videos_appeared_in: number;
-}
-
 const QUALITY_TONE: Record<Contestant['quality'], 'carbon' | 'muted' | 'stamp'> = {
   good: 'carbon',
   weak: 'muted',
   missing: 'stamp',
 };
+
+const QUALITY_FILTERS: Array<{ key: 'all' | Contestant['quality']; label: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'good', label: '齊全' },
+  { key: 'weak', label: '偏弱' },
+  { key: 'missing', label: '缺' },
+];
 
 /** A count the read model may not have: absent reads as an em dash, never as zero. */
 function countText(value: number | undefined): string {
@@ -52,9 +55,9 @@ export function Contestants() {
   } = useContestants();
   const { data: coverage, refetch: refetchCoverage } = useCoverage();
   const [searchQuery, setSearchQuery] = useState('');
+  const [qualityFilter, setQualityFilter] = useState<'all' | Contestant['quality']>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [appearances, setAppearances] = useState<Appearance[]>([]);
-  const [stats, setStats] = useState<ContestantStats | null>(null);
   const [isLoadingAppearances, setIsLoadingAppearances] = useState(false);
   const [appearancesError, setAppearancesError] = useState<unknown>(null);
   const appearancesAbortRef = useRef<AbortController | null>(null);
@@ -67,16 +70,39 @@ export function Contestants() {
   );
   const selectedContestant = roster.find((c) => c.id === selectedId) ?? null;
 
+  const qualityCounts = useMemo(
+    () => ({
+      all: roster.length,
+      good: roster.filter((c) => c.quality === 'good').length,
+      weak: roster.filter((c) => c.quality === 'weak').length,
+      missing: roster.filter((c) => c.quality === 'missing').length,
+    }),
+    [roster],
+  );
+
   const filtered = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
-    if (!query) return roster;
-    return roster.filter(
-      (c) =>
+    return roster.filter((c) => {
+      if (qualityFilter !== 'all' && c.quality !== qualityFilter) return false;
+      if (!query) return true;
+      return (
         c.name.toLowerCase().includes(query) ||
         c.nickname.toLowerCase().includes(query) ||
-        String(c.id).includes(query),
-    );
-  }, [roster, searchQuery]);
+        String(c.id).includes(query)
+      );
+    });
+  }, [roster, searchQuery, qualityFilter]);
+
+  const stats = useMemo(
+    () =>
+      !isLoadingAppearances && !appearancesError
+        ? {
+            totalAppearances: appearances.length,
+            videosAppearedIn: new Set(appearances.map((a) => a.video_id)).size,
+          }
+        : null,
+    [appearances, isLoadingAppearances, appearancesError],
+  );
 
   const loadAppearances = useCallback(async (contestant: Contestant) => {
     appearancesAbortRef.current?.abort();
@@ -103,15 +129,9 @@ export function Contestants() {
           match_source: r.match_source as 'flag' | undefined,
         })),
       );
-      setStats({
-        total_appearances: results.length,
-        screen_time_seconds: results.length * 2,
-        videos_appeared_in: new Set(results.map((r: Record<string, unknown>) => r.video_id)).size,
-      });
     } catch (e) {
       if (controller.signal.aborted) return;
       setAppearances([]);
-      setStats(null);
       setAppearancesError(e);
     } finally {
       if (appearancesAbortRef.current === controller) {
@@ -124,7 +144,6 @@ export function Contestants() {
     (c: Contestant) => {
       setSelectedId(c.id);
       setAppearances([]);
-      setStats(null);
       setAppearancesError(null);
       void loadAppearances(c);
     },
@@ -154,8 +173,8 @@ export function Contestants() {
           <AdminErrorNotice error={rosterError} onRetry={() => void refetch()} className="mb-3" />
         ) : null}
 
-        <div className="flex flex-row items-center justify-between gap-4 pb-3">
-          <div className="relative w-full max-w-[360px]">
+        <div className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+          <div className="relative w-full max-w-[320px]">
             <Search
               aria-hidden
               className="pointer-events-none absolute left-2.5 top-2 size-4 max-sm:top-3.5 text-carbon-soft"
@@ -168,6 +187,33 @@ export function Contestants() {
               placeholder="搜尋編號、姓名或暱稱"
               className="field w-full pl-8 placeholder:text-ink-muted max-sm:h-11"
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 font-kai text-[12px]">
+            {QUALITY_FILTERS.map((f) => {
+              const active = qualityFilter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setQualityFilter(f.key)}
+                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 transition-colors max-sm:min-h-11 ${
+                    active
+                      ? 'border-carbon-deep bg-carbon-deep font-bold text-paper-light'
+                      : 'border-carbon-deep/20 bg-paper-light text-carbon hover:bg-tint'
+                  }`}
+                >
+                  <span>{f.label}</span>
+                  <span
+                    className={`font-mono text-[12px] font-normal tabular-nums ${
+                      active ? 'text-paper-light/80' : 'text-ink-muted'
+                    }`}
+                  >
+                    {qualityCounts[f.key]}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <span className="shrink-0 font-mono text-[13px] tabular-nums text-carbon-soft">
             {rosterLoading ? (
@@ -342,10 +388,11 @@ export function Contestants() {
                   className="my-2"
                 />
               ) : null}
-              {appearances.slice(0, 40).map((a, i) => (
-                <div
+              {appearances.slice(0, 60).map((a, i) => (
+                <Link
                   key={`${a.video_id}-${a.timestamp}-${i}`}
-                  className="flex h-8 shrink-0 flex-row items-center gap-3 border-b border-carbon-deep/13 text-[13px]"
+                  to={adminPlayerHref({ videoId: a.video_id, timestamp: a.timestamp })}
+                  className="flex h-9 shrink-0 flex-row items-center gap-3 border-b border-carbon-deep/13 px-1.5 text-[13px] transition-colors hover:bg-tint"
                 >
                   <span className="font-mono tabular-nums text-carbon-soft">
                     {formatMmSs(a.timestamp)}
@@ -363,7 +410,10 @@ export function Contestants() {
                       {a.match_score == null ? '—' : a.match_score.toFixed(2)}
                     </span>
                   )}
-                </div>
+                  <span aria-hidden="true" className="font-mono text-[12px] text-stamp">
+                    →
+                  </span>
+                </Link>
               ))}
               {!isLoadingAppearances && !appearancesError && appearances.length === 0 && (
                 <div className="py-6 font-kai text-[13px] text-carbon-soft">沒有已記錄的出場。</div>
@@ -374,7 +424,7 @@ export function Contestants() {
               <div className="mt-3 flex flex-row items-baseline justify-between border-t border-carbon-deep/13 pt-2.5">
                 <span className="font-kai text-[12px] text-ink-muted">合計</span>
                 <span className="font-mono text-[13px] tabular-nums text-carbon">
-                  {stats.total_appearances} 次 · {stats.videos_appeared_in} 片
+                  {stats.totalAppearances} 次 · {stats.videosAppearedIn} 片
                 </span>
               </div>
             )}

@@ -1,12 +1,16 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   Masthead,
+  buildAppearanceSegments,
   buttonClasses,
   formatMmSs,
+  segmentsToPercents,
+  updateSearchParams,
   useContestants,
   useVideos,
   useViewerMetadata,
+  viewerPlayerHref,
 } from '@mv/shared';
 import { portraitSrc } from '@mv/shared/lib/portrait';
 import type { Contestant, Video } from '@mv/shared';
@@ -27,6 +31,7 @@ const FEATURED = [
  * threshold as the main reels; this page just puts their casts side by side.
  */
 export function OtherMvs() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: videos = [] } = useVideos();
   const { data } = useContestants();
   const contestants = (data ?? []) as Contestant[];
@@ -34,6 +39,10 @@ export function OtherMvs() {
     () => new Map<string, Contestant>(contestants.map((c) => [c.id, c] as const)),
     [contestants],
   );
+
+  const openDossier = (contestantId: string) => {
+    setSearchParams(updateSearchParams(searchParams, { dossier: contestantId }));
+  };
 
   return (
     <div className="flex min-h-full flex-1 flex-col gap-6 px-4 pb-5 pt-6 sm:px-14 sm:pt-8">
@@ -44,13 +53,14 @@ export function OtherMvs() {
         嘅參賽者。用返同一套參考向量同一個門檻跑一次，睇下認到邊個。
       </p>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         {FEATURED.map((item) => (
           <MvSection
             key={item.id}
             {...item}
             video={videos.find((v) => v.id === item.id)}
             contestants={byId}
+            onOpenContestant={openDossier}
           />
         ))}
       </div>
@@ -67,6 +77,7 @@ function MvSection({
   song,
   video,
   contestants,
+  onOpenContestant,
 }: {
   id: string;
   short: string;
@@ -74,27 +85,32 @@ function MvSection({
   song: string;
   video?: Video;
   contestants: Map<string, Contestant>;
+  onOpenContestant: (contestantId: string) => void;
 }) {
   const meta = useViewerMetadata('', id);
   const metadata = meta.metadata;
-
-  const rows = useMemo(() => {
-    if (!metadata) return [];
-    return Object.entries(metadata.contestant_timeline)
-      .map(([cid, entry]) => ({
-        cid,
-        entry,
-        portrait: contestants.get(cid)?.portrait_url,
-      }))
-      .sort((a, b) => b.entry.total_appearances - a.entry.total_appearances);
-  }, [metadata, contestants]);
 
   const duration = metadata?.video_info.duration ?? 0;
   const recognitions = metadata?.processing_summary.total_recognitions ?? 0;
   const unique = metadata?.processing_summary.unique_contestants ?? 0;
 
+  const rows = useMemo(() => {
+    if (!metadata) return [];
+    return Object.entries(metadata.contestant_timeline)
+      .map(([cid, entry]) => {
+        const segments = buildAppearanceSegments(entry.appearances, 1.0);
+        return {
+          cid,
+          entry,
+          portrait: contestants.get(cid)?.portrait_url,
+          ticks: segmentsToPercents(segments, duration, 1.0),
+        };
+      })
+      .sort((a, b) => b.entry.total_appearances - a.entry.total_appearances);
+  }, [metadata, contestants, duration]);
+
   return (
-    <section className="flex min-w-0 flex-col gap-4 border-t border-carbon-deep/33 pt-5">
+    <section className="flex min-w-0 flex-col gap-4 border-t-2 border-carbon-deep pt-5">
       <div className="flex flex-row items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="font-kai text-[12px] text-carbon-soft">{artist}</span>
@@ -105,7 +121,7 @@ function MvSection({
         </div>
         {video ? (
           <Link
-            to={`/player?video=${encodeURIComponent(id)}`}
+            to={viewerPlayerHref({ videoId: id })}
             className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}
           >
             進入播放
@@ -124,39 +140,71 @@ function MvSection({
           </div>
 
           <ul className="flex flex-col">
-            {rows.map(({ cid, entry, portrait }) => (
+            {rows.map(({ cid, entry, portrait, ticks }) => (
               <li
                 key={cid}
-                className="flex h-9 flex-row items-center gap-3 border-b border-carbon-deep/13 last:border-b-0"
+                className="flex flex-col gap-2 border-b border-carbon-deep/13 py-2.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-3"
               >
-                {portrait ? (
-                  <img
-                    src={portraitSrc(portrait, 28)!}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="h-7 w-7 shrink-0 rounded bg-tint object-cover object-[50%_22%]"
-                    onError={(e) => {
-                      // A failed resize falls back to the original before hiding the portrait.
-                      if (e.currentTarget.src.includes('/cdn-cgi/image/'))
-                        e.currentTarget.src = portrait;
-                      else e.currentTarget.style.visibility = 'hidden';
-                    }}
-                  />
-                ) : (
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-tint font-mono text-[12px] text-carbon-soft">
-                    {cid}
+                <div className="flex min-w-0 flex-1 flex-row items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onOpenContestant(cid)}
+                    className="group flex min-w-0 flex-1 flex-row items-center gap-3 text-left"
+                  >
+                    {portrait ? (
+                      <img
+                        src={portraitSrc(portrait, 72)!}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-11 w-9 shrink-0 rounded bg-tint object-cover object-[50%_22%]"
+                        onError={(e) => {
+                          // A failed resize falls back to the original before hiding the portrait.
+                          if (e.currentTarget.src.includes('/cdn-cgi/image/'))
+                            e.currentTarget.src = portrait;
+                          else e.currentTarget.style.visibility = 'hidden';
+                        }}
+                      />
+                    ) : (
+                      <span className="flex h-11 w-9 shrink-0 items-center justify-center rounded bg-tint font-mono text-[12px] text-carbon-soft">
+                        {cid}
+                      </span>
+                    )}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-serif text-[16px] font-bold leading-tight text-carbon-deep group-hover:text-stamp">
+                        {entry.contestant_info.nickname}
+                      </span>
+                      <span className="truncate font-kai text-[12px] text-ink-muted">
+                        {entry.contestant_info.name}
+                      </span>
+                    </span>
+                  </button>
+                  <span className="shrink-0 font-mono text-[13px] font-bold tabular-nums text-carbon">
+                    {entry.total_appearances}
                   </span>
-                )}
-                <span className="truncate font-kai text-[14px] leading-tight text-carbon-deep">
-                  {entry.contestant_info.nickname}
-                </span>
-                <span className="truncate font-kai text-[12px] text-ink-muted">
-                  {entry.contestant_info.name}
-                </span>
-                <span className="ml-auto font-mono text-[13px] tabular-nums text-carbon">
-                  {entry.total_appearances}
-                </span>
+                </div>
+
+                <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:justify-end">
+                  <span className="relative block h-2 flex-1 overflow-hidden rounded-xs bg-tint sm:w-[120px] sm:flex-none">
+                    {ticks.map((tick, idx) => (
+                      <span
+                        key={`${tick.start}-${idx}`}
+                        className="absolute top-0 h-full bg-carbon-deep"
+                        style={{ left: `${tick.left}%`, width: `${tick.width}%` }}
+                      />
+                    ))}
+                  </span>
+                  <Link
+                    to={viewerPlayerHref({
+                      videoId: id,
+                      timestamp: entry.first_appearance,
+                      pinContestantId: cid,
+                    })}
+                    className="shrink-0 whitespace-nowrap font-mono text-[12px] font-bold tabular-nums text-stamp hover:underline"
+                  >
+                    {formatMmSs(entry.first_appearance)} 放映 →
+                  </Link>
+                </div>
               </li>
             ))}
           </ul>

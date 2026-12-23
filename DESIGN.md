@@ -176,28 +176,33 @@ Each ADR records its alternatives.
   (`apps/shared/lib/portrait.ts`). Cloudflare Stream stays parked until viewers report playback
   problems.
 
-## Visual language — 點唱單 / 存根
+## Visual language — 造星畫報 / 存根
 
-The viewer and the admin share one look: a carbonless request slip. The product
-files a name against a timestamp, and a radio dedication slip is that object. The viewer is the
-**第二聯 (copy 2)**, public and read-only. The admin is the **存根 (office copy)**, the writable
-stub. Values live in the CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css`) and in
-`apps/*/.impeccable/surfaces/`; designs are in `webui.pen` (gitignored).
+The viewer and the admin share one editorial print language: **造星畫報** for the public,
+read-only viewer, and **存根 (office copy)** for the writable admin workbench. Values live in the
+CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css`) and in `apps/*/.impeccable/surfaces/`;
+designs are in `webui.pen` (gitignored).
 
-- Type: `Noto Serif TC` for page titles and record names, `Noto Sans TC` for UI text and
-  metadata, `JetBrains Mono` for figures. Weight 400; 600/700 for titles, active states, the
-  primary button and the wordmark. Sizes 12, 13, 14, 15, 18, 19, 20, 26, 28, 32 px (wordmark 17 px).
-  Nothing under 12 px. The legacy `font-kai` utility resolves to the UI sans; a calligraphic Kai
-  is retired and must not come back.
-- Ground is paper-white (`#fbfbf9`), ink is near-black, and `stamp` vermilion is the only accent.
-  No cream or yellow wash; the carbon-copy blue is gone from text.
-- Muted text uses ink-muted, not the `--color-ledger` token, which fails contrast on paper.
-- Radii: 6 px on controls, 4 px on faces, 2 px on stamps. No shadows except modals. Flat 1 px rules.
+- Type: `Noto Serif TC` (900 for display headlines and mastheads; 600/700 for record names),
+  `Noto Sans TC` for UI text and metadata, `JetBrains Mono` for figures, IDs and overlines. Sizes
+  stay at or above 12 px everywhere. The legacy `font-kai` utility resolves to the UI sans; a
+  calligraphic Kai is retired and must not come back.
+- Viewer ground is warm editorial paper (`#faf8f4`), ink is `#111214` (`--color-carbon-deep`) /
+  `#222428` (`--color-carbon`), and vermilion (`#b83324`, `--color-stamp`) is the only accent.
+  The admin keeps the cooler office-copy ground (`#f2f1ed`). Inside the viewer `播放` screening
+  room, the canvas shifts to the dark theater stage (`#0d0e0f` stage, `#17191c` panel, `#f7f6f2`
+  ink, `#9ca0a6` muted).
+- Muted text uses ink-muted (`#6a6d70`), not the `--color-ledger` token, which fails contrast on
+  paper.
+- Radii: 6 px on controls, 4 px on faces, 2 px on stamps. Flat 1 px rules and heavy 2 px top
+  editorial masthead rules (`Masthead` `rule`). No shadows except modals and drawers.
+- Portraits render as 3:4 cards via `portraitSrc(url, width)` with `/cdn-cgi/image/` `onError`
+  fallback to the raw URL and a `缺相` fallback underneath.
 - A band is a stamp, not a colour: `bandFor()` maps to 清楚 / 尚可 / 存疑. Tones live on
   `BAND_STAMP` in `apps/shared/lib/bands.ts`. The raw cosine sits beside the stamp, not only in a
   tooltip.
-- States are the marks listed under Terms. 已核對 and 作廢 (human decisions) tilt; band and
-  quality stamps are upright (`Stamp.tsx`).
+- States are the marks listed under Terms. 已核對 and 作廢 (human decisions) tilt (`-rotate-[4deg]`
+  in `Stamp.tsx`); band and quality stamps are upright.
 - Red means action, selection or missing. 偏弱 is muted.
 - The viewer is read-only: `worker/tests/worker-is-read-only.test.mjs`
   fails on any public write.
@@ -208,13 +213,17 @@ stub. Values live in the CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css
   own title and Open Graph card (`ROUTE_HEADS` in `worker/src/index.ts`). Its numbers are generated
   by `mvp-processor/scripts/street_snapshot.py` into `streetPhotos.measurements.ts`; the prose lives
   in `streetPhotos.data.ts` and reads those numbers, never repeats them.
-- No spine, folio numbers or tracked Latin labels. Page hints sit under the title.
+- Cross-view navigation uses URL state: `?dossier=<id>` opens the global Contestant Dossier drawer
+  from quick search (`Cmd/Ctrl+K` or `/`) or any contestant card, and `/player?video=&t=&pin=` deep
+  links directly into a reel, timestamp, and pinned contestant in the screening room.
+- Page hints sit under the title (`Masthead` supports optional `overline` and `rule`).
 - Icons: `lucide-react`.
-- The viewer is mobile-first down to 320 px (2026-11-12). Gutters are `px-4` and become `sm:px-14`.
-  Side columns (首頁 tally, 播放 queue) stack below the main column until `lg`. The header shows
-  `MV` and drops the nav icons below `sm`. 紀錄 drops 最高 and 出現時段 on phones, and the page
-  scrolls instead of the table. `Masthead` wraps its right slot; `fill` gives it a full line on
-  phones (for selects and button rows).
+- The viewer is mobile-first down to 320 px. Gutters are `px-4` and become `sm:px-14`. Desktop
+  uses a 5-item top masthead nav (`首頁` / `播放` / `名冊` / `紀錄` / `街拍專題`) plus a `⌘K`
+  search trigger; phones keep the `造星畫報` wordmark, a `街拍` pill link, and a 44 px search
+  button in the top bar, paired with a 4-tab labeled bottom bar (`首頁` / `播放` / `名冊` /
+  `紀錄`). Side columns stack below the main column until `lg`. `Masthead` wraps its right slot;
+  `fill` gives it a full line on phones (for selects and button rows).
 - The admin is mobile-first too (2026-11-12). Below `lg` the sidebar is a top bar with a 選單
   disclosure (`AdminLayout`), and two-pane pages stack. Phone-hidden columns: 紀錄 最高分/出場時段,
   參賽者 參考相/出場 (both still in the filing card), 管理 長度/尺寸 (串流 below `xl`). 參賽者's
@@ -408,10 +417,6 @@ Checked 2026-11-05; latest: InsightFace 2.1, ONNX Runtime 1.31.1, OpenCV 5.0.
 - [ ] `Player.tsx`: `mode === 'admin' | 'viewer'` branches could be capability
       props; the single and batch flag POSTs are near copies and the batch one awaits
       sequentially.
-- [ ] `Contestants.tsx`: derive `stats` from `appearances` instead of resetting parallel state
-      in three places.
-- [ ] `ContestantTimeline`: move the playhead into its own component so `currentTime` stops
-      re-rendering every row.
 - [ ] Cache the flag overlay in-isolate, or lower the admin poll rate, and make a failed overlay
       read visible (a header or the admin UI), not only a log line.
 
