@@ -41,6 +41,12 @@ def create_face_app(
     import onnxruntime as ort
     from insightface.app import FaceAnalysis
 
+    if "CUDAExecutionProvider" in providers and hasattr(ort, "preload_dlls"):
+        try:
+            ort.preload_dlls()
+        except Exception as exc:
+            logger.debug("onnxruntime.preload_dlls() failed: %s", exc)
+
     modules = list(allowed_modules) if allowed_modules is not None else ["detection", "recognition"]
     if enable_pose and "landmark_3d_68" not in modules:
         modules.append("landmark_3d_68")

@@ -73,6 +73,11 @@ def assert_cuda_provider() -> None:
     )
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
     model.ir_version = 10
+    if hasattr(ort, "preload_dlls"):
+        try:
+            ort.preload_dlls()
+        except Exception as exc:
+            print(f"preload_dlls() skipped: {exc}", flush=True)
     available = ort.get_available_providers()
     print(f"onnxruntime providers available: {available}", flush=True)
     session = ort.InferenceSession(model.SerializeToString(), providers=["CUDAExecutionProvider"])

@@ -106,6 +106,11 @@ class OnnxFaceEncoder:
         options = ort.SessionOptions()
         options.intra_op_num_threads = int(os.environ.get("INSIGHTFACE_THREADS", "8"))
         active_providers = list(providers) if providers is not None else ["CPUExecutionProvider"]
+        if "CUDAExecutionProvider" in active_providers and hasattr(ort, "preload_dlls"):
+            try:
+                ort.preload_dlls()
+            except Exception:
+                pass
         self.session = ort.InferenceSession(
             str(self.onnx_path), sess_options=options, providers=active_providers
         )
