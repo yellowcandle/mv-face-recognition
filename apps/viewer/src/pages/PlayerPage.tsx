@@ -93,6 +93,8 @@ export function PlayerPage() {
     height: `${(bbox[3] - bbox[1]) * rect.renderH}px`,
   });
 
+  const hasVideo = Boolean(video);
+  // Re-attach ResizeObserver whenever the player container mounts after error/empty states.
   useEffect(() => {
     const onResize = () => forceLayout((n) => n + 1);
     const container = containerRef.current;
@@ -104,7 +106,7 @@ export function PlayerPage() {
       observer?.disconnect();
       window.removeEventListener('resize', onResize);
     };
-  }, [videosError]);
+  }, [videosError, videosLoading, hasVideo]);
 
   const total = Math.max(96, contestants.length);
   const summary = meta.metadata?.processing_summary;
@@ -133,6 +135,13 @@ export function PlayerPage() {
             className="border-y border-stamp/40 px-4 py-10 text-center font-kai text-[13px] text-stamp"
           >
             暫時讀不到影片清單，請稍後重試。
+          </div>
+        ) : !videosLoading && !video ? (
+          <div className="border-y border-carbon-deep/13 px-4 py-14 text-center">
+            <div className="font-kai text-[15px] text-carbon-deep">尚未有已處理影片</div>
+            <div className="mt-1 font-kai text-[13px] text-ink-muted">
+              處理完成的影片會顯示在這裡。
+            </div>
           </div>
         ) : (
           <div

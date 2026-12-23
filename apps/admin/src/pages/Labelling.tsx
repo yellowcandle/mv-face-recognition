@@ -611,6 +611,7 @@ export function Labelling() {
   const pendingSaveRef = useRef<{ videoId: string; json: string } | null>(null);
   /** The video the badges describe; a write finishing after a switch must not move them. */
   const liveVideoRef = useRef<string | null>(null);
+  const prevVideoIdRef = useRef<string | null>(null);
   /**
    * A write the reviewer switched away from cannot move the badges — they describe the video on
    * screen — but its failure must not vanish with it: the flush before a switch is exactly the
@@ -618,9 +619,31 @@ export function Labelling() {
    */
   const failedSaveRef = useRef(new Map<string, unknown>());
 
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const closeSheet = useCallback(() => {
+    setOpenKey(null);
+  }, []);
+
+  const resetVideoState = useCallback(() => {
+    setLabels({});
+    setClearedLabels({});
+    setHydratedFor(null);
+    savedJsonRef.current = null;
+    setSaveState('idle');
+    setSaveError(null);
+    setSavedAt(null);
+    setSavedPath(null);
+    closeSheet();
+  }, [closeSheet]);
+
   useEffect(() => {
+    const previous = prevVideoIdRef.current;
+    prevVideoIdRef.current = videoId;
     liveVideoRef.current = videoId;
-  }, [videoId]);
+    if (previous !== null && previous !== videoId) {
+      resetVideoState();
+    }
+  }, [videoId, resetVideoState]);
 
   // Resume: reopening a video shows the labels already on disk. The baseline for
   // "has anything changed?" is what the server last told us, so hydration never
@@ -849,12 +872,7 @@ export function Labelling() {
 
   // ---- the sheet ---------------------------------------------------------
 
-  const [openKey, setOpenKey] = useState<string | null>(null);
   const openTrack = openKey ? (trackByKey[openKey] ?? null) : null;
-
-  const closeSheet = useCallback(() => {
-    setOpenKey(null);
-  }, []);
 
   const tileRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -1090,6 +1108,9 @@ export function Labelling() {
 
   const visible = filtered.slice(0, visibleCount);
   const labelable = metadataIssue === null;
+  const labelStorePath = isEdge
+    ? `KV labels_${videoId}`
+    : `local_output/labels/${videoId}_labels.json`;
   const loading = !videoId || metadataQuery.isLoading || labelsQuery.isLoading;
 
   return (
@@ -1154,9 +1175,7 @@ export function Labelling() {
               </div>
               <div className="rounded-md border border-carbon-deep/13 p-2">
                 <div className="mb-1 font-kai text-ink-muted">標註檔</div>
-                <div className="break-all">
-                  {isEdge ? `KV labels_${videoId}` : `local_output/labels/${videoId}_labels.json`}
-                </div>
+                <div className="break-all">{labelStorePath}</div>
                 <div className="text-ink-muted">
                   {file?.source ? (
                     <span>
@@ -1170,10 +1189,7 @@ export function Labelling() {
               </div>
             </div>
             <p className="font-kai text-[12px] text-ink-muted">
-              重新處理這條影片，或移除{' '}
-              <span className="break-all font-mono">
-                {isEdge ? `KV labels_${videoId}` : `local_output/labels/${videoId}_labels.json`}
-              </span>{' '}
+              重新處理這條影片，或移除 <span className="break-all font-mono">{labelStorePath}</span>{' '}
               以從頭標註這次處理。現有判定不會被改動。
             </p>
           </div>
@@ -1195,10 +1211,7 @@ export function Labelling() {
                   {isEdge ? '雲端' : '磁碟上'}已有的判定。
                 </p>
                 <p className="font-kai text-[12px] text-ink-muted">
-                  修復或移走{' '}
-                  <span className="break-all font-mono">
-                    {isEdge ? `KV labels_${videoId}` : `local_output/labels/${videoId}_labels.json`}
-                  </span>{' '}
+                  修復或移走 <span className="break-all font-mono">{labelStorePath}</span>{' '}
                   後重試。在此之前不會寫入任何內容。
                 </p>
               </div>
@@ -1216,17 +1229,12 @@ export function Labelling() {
               // moment ago is written first — to the video it was typed for.
               flushPendingSave();
               // An explicit choice wins over the auto-probe for the rest of the session.
+              const nextId = e.target.value || null;
               userPickedRef.current = true;
-              setVideoId(e.target.value || null);
-              setLabels({});
-              setClearedLabels({});
-              setHydratedFor(null);
-              savedJsonRef.current = null;
-              setSaveState('idle');
-              setSaveError(null);
-              setSavedAt(null);
-              setSavedPath(null);
-              closeSheet();
+              prevVideoIdRef.current = nextId;
+              liveVideoRef.current = nextId;
+              setVideoId(nextId);
+              resetVideoState();
             }}
             className="field field-select w-28 max-sm:h-11"
           >

@@ -47,6 +47,33 @@ const HEAD_CELL =
   'border-b border-carbon-deep/33 px-2 py-1.5 text-left align-baseline first:pl-0 last:pr-0';
 const NUM = 'font-mono text-[13px] tabular-nums';
 
+function FaceNumber({ i, y1 }: { i: number; y1: number }) {
+  return (
+    <span
+      className={`absolute left-0 font-mono text-[12px] leading-none text-carbon-deep ${
+        y1 < 0.05 ? '-bottom-[15px]' : '-top-[16px]'
+      }`}
+    >
+      {i}
+    </span>
+  );
+}
+
+function RateBarCell({ widthPercent, label }: { widthPercent: number; label: string }) {
+  return (
+    <td className={`${CELL_BASE} align-middle`}>
+      <div className="flex items-center">
+        <span
+          aria-hidden="true"
+          className="block h-[6px] rounded-xs bg-carbon-deep/25"
+          style={{ width: `${widthPercent}%` }}
+        />
+        <span className="sr-only">{label}</span>
+      </div>
+    </td>
+  );
+}
+
 function Figure({ image }: { image: StreetImage }) {
   // A frame can hold zero faces (it is what the queuing shot does at native resolution), so the
   // seed is the first face only when there is one.
@@ -79,13 +106,7 @@ function Figure({ image }: { image: StreetImage }) {
                 height: `${(y2 - y1) * 100}%`,
               }}
             >
-              <span
-                className={`absolute left-0 font-mono text-[12px] leading-none text-carbon-deep ${
-                  y1 < 0.05 ? '-bottom-[15px]' : '-top-[16px]'
-                }`}
-              >
-                {face.i}
-              </span>
+              <FaceNumber i={face.i} y1={y1} />
             </span>
           );
         })}
@@ -368,13 +389,7 @@ export function StreetPhotos() {
                     height: `${(y2 - y1) * 100}%`,
                   }}
                 >
-                  <span
-                    className={`absolute left-0 font-mono text-[12px] leading-none text-carbon-deep ${
-                      y1 < 0.05 ? '-bottom-[15px]' : '-top-[16px]'
-                    }`}
-                  >
-                    {face.i}
-                  </span>
+                  <FaceNumber i={face.i} y1={y1} />
                 </span>
               );
             })}
@@ -943,16 +958,10 @@ export function StreetPhotos() {
                           ).length
                         }
                       </td>
-                      <td className={`${CELL_BASE} align-middle`}>
-                        <div className="flex items-center">
-                          <span
-                            aria-hidden="true"
-                            className="block h-[6px] rounded-xs bg-carbon-deep/25"
-                            style={{ width: `${Math.min(100, row.rate * 100)}%` }}
-                          />
-                          <span className="sr-only">{(row.rate * 100).toFixed(1)}%</span>
-                        </div>
-                      </td>
+                      <RateBarCell
+                        widthPercent={Math.min(100, row.rate * 100)}
+                        label={`${(row.rate * 100).toFixed(1)}%`}
+                      />
                     </tr>
                   );
                 })}
@@ -1019,16 +1028,10 @@ export function StreetPhotos() {
                     <td className={`${CELL} ${NUM} text-carbon-deep`}>{r.height} px</td>
                     <td className={`${CELL} ${NUM} text-carbon`}>{r.mean.toFixed(3)}</td>
                     <td className={`${CELL} ${NUM} text-ink-muted`}>{r.min.toFixed(3)}</td>
-                    <td className={`${CELL_BASE} align-middle`}>
-                      <div className="flex items-center">
-                        <span
-                          aria-hidden="true"
-                          className="block h-[6px] rounded-xs bg-carbon-deep/25"
-                          style={{ width: `${Math.max(0, (r.mean - 0.5) / 0.5) * 100}%` }}
-                        />
-                        <span className="sr-only">{r.mean.toFixed(3)}</span>
-                      </div>
-                    </td>
+                    <RateBarCell
+                      widthPercent={Math.max(0, (r.mean - 0.5) / 0.5) * 100}
+                      label={r.mean.toFixed(3)}
+                    />
                   </tr>
                 ))}
               </tbody>

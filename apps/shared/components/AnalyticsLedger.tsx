@@ -107,6 +107,24 @@ function Score({
   );
 }
 
+function LedgerError({
+  variant,
+  error,
+  label,
+  onRetry,
+}: {
+  variant: Variant;
+  error: unknown;
+  label: string;
+  onRetry: () => void;
+}) {
+  return variant === 'admin' ? (
+    <AdminErrorNotice error={error} label={label} onRetry={onRetry} />
+  ) : (
+    <div className="py-16 text-center font-kai text-[14px] text-stamp">{label}。</div>
+  );
+}
+
 /** Admin leads with this reel's own crop of the face; the public copy with the cast portrait. */
 function Face({
   videoId,
@@ -297,27 +315,19 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
       {videosLoading || isLoading ? (
         <div className="py-16 text-center font-kai text-[14px] text-carbon-soft">正在調閱紀錄…</div>
       ) : videosError ? (
-        variant === 'admin' ? (
-          <AdminErrorNotice
-            error={videosFailure}
-            label="讀不到影片清單"
-            onRetry={() => void refetchVideos()}
-          />
-        ) : (
-          <div className="py-16 text-center font-kai text-[14px] text-stamp">讀不到影片清單。</div>
-        )
+        <LedgerError
+          variant={variant}
+          error={videosFailure}
+          label="讀不到影片清單"
+          onRetry={() => void refetchVideos()}
+        />
       ) : isError ? (
-        variant === 'admin' ? (
-          <AdminErrorNotice
-            error={metadataFailure}
-            label="讀不到這卷影片的紀錄"
-            onRetry={() => void refetchMetadata()}
-          />
-        ) : (
-          <div className="py-16 text-center font-kai text-[14px] text-stamp">
-            讀不到這卷影片的紀錄。
-          </div>
-        )
+        <LedgerError
+          variant={variant}
+          error={metadataFailure}
+          label="讀不到這卷影片的紀錄"
+          onRetry={() => void refetchMetadata()}
+        />
       ) : rows.length === 0 ? (
         <div className="py-16 text-center font-kai text-[14px] text-carbon-soft">
           這卷影片沒有可核對的紀錄。

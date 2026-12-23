@@ -31,13 +31,20 @@ export function useSystemStatus() {
   });
 }
 
+export function edgeFromStatus(query: {
+  isPending: boolean;
+  isError: boolean;
+  data: SystemStatus | undefined;
+}): boolean | undefined {
+  if (query.isPending) return undefined;
+  if (query.isError) return false;
+  return isEdgeStatus(query.data);
+}
+
 /**
  * Whether the Admin is served by the Worker ("edge") rather than the local API. `undefined`
  * until the probe answers; a failed probe counts as local, so nothing is hidden on a guess.
  */
 export function useIsEdge(): boolean | undefined {
-  const query = useSystemStatus();
-  if (query.isPending) return undefined;
-  if (query.isError) return false;
-  return isEdgeStatus(query.data);
+  return edgeFromStatus(useSystemStatus());
 }

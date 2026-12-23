@@ -168,6 +168,26 @@ function sleepUntil(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function requestProcessingJson<T>(
+  path: string,
+  init: RequestInit,
+  signal: AbortSignal,
+  isEdge: boolean,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await adminFetch(path, { ...init, signal });
+  } catch (e) {
+    // An aborted read is the page going away, not a dead API; expired Access sessions and edge
+    // failures keep their real error instead of blaming the local API.
+    if (signal.aborted || isSessionExpired(e) || isEdge) throw e;
+    throw new LocalApiUnavailableError();
+  }
+  if (!isEdge && res.status === 404) throw new LocalApiUnavailableError();
+  await assertOk(res);
+  return (await res.json()) as T;
+}
+
 async function waitForJob(
   jobId: string,
   signal: AbortSignal,
@@ -176,18 +196,12 @@ async function waitForJob(
 ): Promise<ProcessingJob> {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   for (;;) {
-    let res: Response;
-    try {
-      res = await adminFetch(`/admin/api/processing/jobs/${encodeURIComponent(jobId)}`, { signal });
-    } catch (e) {
-      // An aborted read is the page going away, not a dead API; expired Access sessions and edge
-      // failures keep their real error instead of blaming the local API.
-      if (signal.aborted || isSessionExpired(e) || isEdge) throw e;
-      throw new LocalApiUnavailableError();
-    }
-    if (!isEdge && res.status === 404) throw new LocalApiUnavailableError();
-    await assertOk(res);
-    const job = (await res.json()) as ProcessingJob;
+    const job = await requestProcessingJson<ProcessingJob>(
+      `/admin/api/processing/jobs/${encodeURIComponent(jobId)}`,
+      {},
+      signal,
+      isEdge,
+    );
     onProgress(job);
     // `completed_with_errors` still ended: the caller reports which reels failed.
     if (job.status === 'completed' || job.status === 'completed_with_errors') return job;
@@ -210,8 +224,9 @@ export function EmbeddingWorkbench() {
     y: number;
     text: string;
   } | null>(null);
-  const edge = useIsEdge();
-  const isEdge = edge === true;
+  const edgeMode = useIsEdge();
+  const isEdge = edgeMode === true;
+  const modePending = edgeMode === undefined;
   const [running, setRunning] = useState<RefreshMode | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [refreshError, setRefreshError] = useState<unknown>(null);
@@ -243,7 +258,8 @@ export function EmbeddingWorkbench() {
   const summary = coverageData?.summary ?? null;
   const similarityData = similarity.matrix.data ?? null;
   const topPairs: ConfusionPair[] = similarity.pairs.data ?? [];
-  const confusionLoading = similarity.matrix.isFetching || similarity.pairs.isFetching;
+  const confusionLoading =
+    !similarityData && (similarity.matrix.isFetching || similarity.pairs.isFetching);
   const confusionError = similarity.matrix.error ?? similarity.pairs.error;
 
   const videoById = new Map(videos.map((v) => [v.id, v]));
@@ -288,22 +304,16 @@ export function EmbeddingWorkbench() {
       setElapsedSec(0);
       setJobProgress({ percent: 0, video: null });
       try {
-        let res: Response;
-        try {
-          res = await adminFetch('/admin/api/processing/trigger', {
+        const payload = await requestProcessingJson<{ job_id?: string }>(
+          '/admin/api/processing/trigger',
+          {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ mode }),
-            signal: controller.signal,
-          });
-        } catch (e) {
-          if (controller.signal.aborted) return;
-          if (isSessionExpired(e) || isEdge) throw e;
-          throw new LocalApiUnavailableError();
-        }
-        if (!isEdge && res.status === 404) throw new LocalApiUnavailableError();
-        await assertOk(res);
-        const payload = (await res.json()) as { job_id?: string };
+          },
+          controller.signal,
+          isEdge,
+        );
         if (!payload.job_id) throw new Error('API 未回傳 job id');
         const finished = await waitForJob(payload.job_id, controller.signal, isEdge, (job) => {
           setJobProgress({ percent: job.progress ?? 0, video: job.current_video ?? null });
@@ -489,7 +499,7 @@ export function EmbeddingWorkbench() {
           <Button
             className="max-sm:h-11 max-sm:grow"
             onClick={() => void runRefresh('embedding-update')}
-            disabled={running !== null || edge === undefined}
+            disabled={running !== null || modePending}
           >
             {refreshLabel('embedding-update', '重建全部參考向量')}
           </Button>
@@ -497,7 +507,7 @@ export function EmbeddingWorkbench() {
             variant="primary"
             className="max-sm:h-11 max-sm:grow"
             onClick={() => void runRefresh('coverage-refresh')}
-            disabled={running !== null || edge === undefined || isEdge}
+            disabled={running !== null || modePending || isEdge}
           >
             {refreshLabel('coverage-refresh', '更新覆蓋率 / 相似度')}
           </Button>
@@ -664,7 +674,7 @@ export function EmbeddingWorkbench() {
                     size="sm"
                     className="max-sm:h-11 max-sm:w-full"
                     onClick={() => void runRefresh('coverage-refresh')}
-                    disabled={running !== null || edge === undefined || isEdge}
+                    disabled={running !== null || modePending || isEdge}
                     title={
                       isEdge
                         ? '雲端環境不提供：覆蓋率與相似度由 bucket 經 npm run publish:metadata 發佈'

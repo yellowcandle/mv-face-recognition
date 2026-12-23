@@ -149,14 +149,16 @@ export function Flagging() {
   const reassignRef = useRef<HTMLSelectElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
 
+  function focusSlip(nextId: string) {
+    const nextIndex = filtered.findIndex((f) => f.id === nextId);
+    if (nextIndex >= visibleCount) setVisibleCount(nextIndex + 1);
+    setFocusedId(nextId);
+  }
+
   function goNext() {
     if (!focused) return;
-    const nextIndex = filtered.findIndex((f) => f.id === focused.id) + 1;
-    const next = filtered[nextIndex];
-    if (next) {
-      if (nextIndex >= visibleCount) setVisibleCount(nextIndex + 1);
-      setFocusedId(next.id);
-    }
+    const next = filtered[filtered.findIndex((f) => f.id === focused.id) + 1];
+    if (next) focusSlip(next.id);
   }
 
   function openReassign() {
@@ -194,11 +196,7 @@ export function Flagging() {
     const next = filtered.slice(i + 1).find((f) => f.status === 'pending');
     // A rejected write keeps the slip under the stamps, so 1/2 retries it instead of skipping it.
     if (!(await applyStatus(focused.id, status))) return;
-    if (next) {
-      const nextIndex = filtered.findIndex((f) => f.id === next.id);
-      if (nextIndex >= visibleCount) setVisibleCount(nextIndex + 1);
-      setFocusedId(next.id);
-    }
+    if (next) focusSlip(next.id);
   }
 
   // Keyboard: 1 蓋印 / 2 作廢 / 3 改派 / ↓ 下一張. Silent while typing in a field or while any

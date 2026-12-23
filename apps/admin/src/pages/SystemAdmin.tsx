@@ -11,7 +11,7 @@ import {
   videoShortName,
 } from '@mv/shared';
 import type { Contestant, FlaggedFace, Video } from '@mv/shared';
-import { isEdgeStatus, useSystemStatus, type SystemStatus } from '../useIsEdge';
+import { edgeFromStatus, isEdgeStatus, useSystemStatus, type SystemStatus } from '../useIsEdge';
 
 /** The processed-videos payload also carries reel dimensions; the shared type does not. */
 type Reel = Video & {
@@ -42,11 +42,7 @@ function runtimeMode(status: SystemStatus | undefined): 'EDGE' | 'LOCAL' | '—'
 /** 管理 — the read model and the runbook, in one cabinet. */
 export function SystemAdmin() {
   const statusQuery = useSystemStatus();
-  const isEdge = statusQuery.isPending
-    ? undefined
-    : statusQuery.isError
-      ? false
-      : isEdgeStatus(statusQuery.data);
+  const isEdge = edgeFromStatus(statusQuery);
 
   const videosQuery = useVideos('', { includeTests: true });
   const contestantsQuery = useContestants();

@@ -104,7 +104,7 @@ worker/src/index.ts reads KV and R2 and serves:
 - **Admin**: one app, `apps/admin`, with two backends. The deployed `/admin` on the Worker is the
   default: flags, label sets and processing jobs are written to Worker KV there. The same app run locally with Vite talks to
   `local_api.py` and is needed for work that reads local files directly (the 向量 page's
-  coverage and similarity rebuilds). It asks `/admin/api/system/status` which backend it is on (`useIsEdge`).
+  coverage and similarity rebuilds). It asks `/api/system/status` which backend it is on (`useIsEdge`).
 - **Worker** (`worker/src/index.ts`): public reads are read-only, enforced by
   `worker/tests/worker-is-read-only.test.mjs`. Admin writes (flags, label sets, processing jobs)
   live under `/admin` behind Cloudflare Access

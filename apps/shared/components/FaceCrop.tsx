@@ -56,6 +56,18 @@ const seekQueues = new Map<string, Promise<void>>();
 const videoPool = new Map<string, HTMLVideoElement>();
 const VIDEO_POOL_MAX = 3;
 
+function trimVideoPool(maxSize: number): void {
+  if (videoPool.size <= maxSize) return;
+  for (const [key, old] of videoPool) {
+    if (videoPool.size <= maxSize) break;
+    if (seekQueues.has(key)) continue;
+    videoPool.delete(key);
+    old.pause();
+    old.removeAttribute('src');
+    old.load();
+  }
+}
+
 function getVideo(streamUrl: string): HTMLVideoElement {
   let video = videoPool.get(streamUrl);
   if (video) {
@@ -64,16 +76,7 @@ function getVideo(streamUrl: string): HTMLVideoElement {
     videoPool.set(streamUrl, video);
     return video;
   }
-  if (videoPool.size >= VIDEO_POOL_MAX) {
-    for (const [key, old] of videoPool) {
-      if (seekQueues.has(key)) continue;
-      videoPool.delete(key);
-      old.pause();
-      old.removeAttribute('src');
-      old.load();
-      break;
-    }
-  }
+  trimVideoPool(VIDEO_POOL_MAX - 1);
   video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -196,6 +199,7 @@ function enqueueCrop(streamUrl: string, job: () => Promise<string>): Promise<str
   seekQueues.set(streamUrl, settled);
   void settled.then(() => {
     if (seekQueues.get(streamUrl) === settled) seekQueues.delete(streamUrl);
+    trimVideoPool(VIDEO_POOL_MAX);
   });
   return result;
 }
