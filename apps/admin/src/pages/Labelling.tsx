@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   AdminErrorNotice,
+  BAND_CUTOFFS,
   Button,
   Card,
   FaceCrop,
@@ -11,7 +12,9 @@ import {
   Masthead,
   Stamp,
   adminFetch,
+  adminPlayerHref,
   assertOk,
+  formatMmSs,
   useContestants,
   useVideos,
   videoShortName,
@@ -19,6 +22,7 @@ import {
 } from '@mv/shared';
 import type { Contestant, VideoInfo, VideoMetadata } from '@mv/shared';
 import { sheetPosition, slipTime } from '@mv/shared/lib/labelling';
+import { useIsEdge } from '../useIsEdge';
 
 // ---------------------------------------------------------------------------
 // labels/v2 — one verdict per TRACK, keyed by `tracker_id`. The tracker links a
@@ -108,6 +112,33 @@ interface Track {
 type DenseMetadata = Omit<VideoMetadata, 'video_info'> & {
   video_info: VideoInfo & { processing_date?: string };
 };
+
+/** Tracks with multiple candidate identities or a claim below the acceptance threshold (存疑). */
+function isAmbiguousTrack(track: Track): boolean {
+  return (
+    track.votes.length > 1 ||
+    (track.claim !== null &&
+      track.representative.match_score !== null &&
+      track.representative.match_score < BAND_CUTOFFS.medium)
+  );
+}
+
+type TrackMode = 'all' | 'unlabelled' | 'claimed' | 'ambiguous';
+
+const TRACK_MODES: Array<{ key: TrackMode; label: string; title?: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'unlabelled', label: '未標註' },
+  {
+    key: 'claimed',
+    label: '模型已命名',
+    title: '只列系統已命名的軌跡，按配對分數由高到低排序',
+  },
+  {
+    key: 'ambiguous',
+    label: '存疑 / 多票',
+    title: '多於一個候選身分，或最高配對分數低於接受門檻（存疑）的軌跡',
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Layout constants
@@ -333,6 +364,7 @@ function ContestantPicker({
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
 export function Labelling() {
+  const isEdge = useIsEdge() === true;
   const queryClient = useQueryClient();
   const { data: videos = [], isLoading: videosLoading } = useVideos('', { includeTests: true });
   const { data: contestantsRaw = [] } = useContestants();
@@ -609,6 +641,7 @@ export function Labelling() {
   const pendingSaveRef = useRef<{ videoId: string; json: string } | null>(null);
   /** The video the badges describe; a write finishing after a switch must not move them. */
   const liveVideoRef = useRef<string | null>(null);
+  const prevVideoIdRef = useRef<string | null>(null);
   /**
    * A write the reviewer switched away from cannot move the badges — they describe the video on
    * screen — but its failure must not vanish with it: the flush before a switch is exactly the
@@ -616,9 +649,31 @@ export function Labelling() {
    */
   const failedSaveRef = useRef(new Map<string, unknown>());
 
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const closeSheet = useCallback(() => {
+    setOpenKey(null);
+  }, []);
+
+  const resetVideoState = useCallback(() => {
+    setLabels({});
+    setClearedLabels({});
+    setHydratedFor(null);
+    savedJsonRef.current = null;
+    setSaveState('idle');
+    setSaveError(null);
+    setSavedAt(null);
+    setSavedPath(null);
+    closeSheet();
+  }, [closeSheet]);
+
   useEffect(() => {
+    const previous = prevVideoIdRef.current;
+    prevVideoIdRef.current = videoId;
     liveVideoRef.current = videoId;
-  }, [videoId]);
+    if (previous !== null && previous !== videoId) {
+      resetVideoState();
+    }
+  }, [videoId, resetVideoState]);
 
   // Resume: reopening a video shows the labels already on disk. The baseline for
   // "has anything changed?" is what the server last told us, so hydration never
@@ -780,29 +835,60 @@ export function Labelling() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [unsaved]);
 
+  // Labelling is blocked whenever the labels on disk cannot be read (a stale file, or a load
+  // failure) or the metadata is not under the current contract. A blocked page never writes, and
+  // its display derivations never show another video's labels.
+  const blocked = conflict !== null || labelsLoadError || metadataIssue !== null;
+  const activeLabels = useMemo(
+    () => (hydratedFor === videoId && !blocked ? labels : {}),
+    [hydratedFor, videoId, blocked, labels],
+  );
+
   // ---- filters -----------------------------------------------------------
 
   const [query, setQuery] = useState('');
-  const [unlabelledOnly, setUnlabelledOnly] = useState(false);
-  const [claimedOnly, setClaimedOnly] = useState(false);
+  const [trackMode, setTrackMode] = useState<TrackMode>('all');
+  const [hideLabelled, setHideLabelled] = useState(false);
   const [verdictFilter, setVerdictFilter] = useState<'all' | Verdict>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [videoId, query, unlabelledOnly, claimedOnly, verdictFilter]);
+  }, [videoId, query, trackMode, hideLabelled, verdictFilter]);
+
+  const sampleSet = useMemo(
+    () =>
+      requestedTracks && videoId === requestedVideoId
+        ? new Set(requestedTracks.split(',').map(Number))
+        : null,
+    [requestedTracks, videoId, requestedVideoId],
+  );
+
+  const baseTracks = useMemo(
+    () => (sampleSet ? tracks.filter((track) => sampleSet.has(track.tracker_id)) : tracks),
+    [tracks, sampleSet],
+  );
+
+  const trackModeCounts = useMemo(
+    () => ({
+      all: baseTracks.length,
+      unlabelled: baseTracks.filter((track) => !activeLabels[track.key]).length,
+      claimed: baseTracks.filter((track) => track.claim !== null).length,
+      ambiguous: baseTracks.filter(isAmbiguousTrack).length,
+    }),
+    [baseTracks, activeLabels],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const sample =
-      requestedTracks && videoId === requestedVideoId
-        ? new Set(requestedTracks.split(',').map(Number))
-        : null;
-    const rows = tracks.filter((track) => {
-      const label = labels[track.key];
-      if (sample && !sample.has(track.tracker_id)) return false;
-      if (claimedOnly && !track.claim) return false;
-      if (unlabelledOnly && label) return false;
+    const rows = baseTracks.filter((track) => {
+      const label = activeLabels[track.key];
+      if (trackMode === 'unlabelled' && label) return false;
+      if (trackMode === 'claimed' && !track.claim) return false;
+      if (trackMode === 'ambiguous' && !isAmbiguousTrack(track)) return false;
+      if ((trackMode === 'claimed' || trackMode === 'ambiguous') && hideLabelled && label) {
+        return false;
+      }
       if (verdictFilter !== 'all' && label?.verdict !== verdictFilter) return false;
       if (!q) return true;
       return (
@@ -813,7 +899,7 @@ export function Labelling() {
       );
     });
     // Highest cosine first: the claimed-track sample is meant to see the riskiest claims first.
-    if (claimedOnly) {
+    if (trackMode === 'claimed') {
       rows.sort((a, b) => {
         const sa = a.representative.match_score;
         const sb = b.representative.match_score;
@@ -824,26 +910,11 @@ export function Labelling() {
       });
     }
     return rows;
-  }, [
-    tracks,
-    labels,
-    query,
-    unlabelledOnly,
-    claimedOnly,
-    verdictFilter,
-    requestedTracks,
-    requestedVideoId,
-    videoId,
-  ]);
+  }, [baseTracks, activeLabels, query, trackMode, hideLabelled, verdictFilter]);
 
   // ---- the sheet ---------------------------------------------------------
 
-  const [openKey, setOpenKey] = useState<string | null>(null);
   const openTrack = openKey ? (trackByKey[openKey] ?? null) : null;
-
-  const closeSheet = useCallback(() => {
-    setOpenKey(null);
-  }, []);
 
   const tileRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -1020,7 +1091,7 @@ export function Labelling() {
     //   impostor   — verdict `not_a_contestant` while the matcher named the track anyway,
     //                i.e. the human label differs from the model's claim.
     for (const track of tracks) {
-      const label = labels[track.key];
+      const label = activeLabels[track.key];
       if (!label) continue;
       labelled++;
       counts[label.verdict]++;
@@ -1058,7 +1129,7 @@ export function Labelling() {
       missed,
       misnamed,
     };
-  }, [tracks, labels]);
+  }, [tracks, activeLabels]);
 
   const progressPct = tracks.length > 0 ? (rail.labelled / tracks.length) * 100 : 0;
   const gateReady = rail.labelled >= MIN_LABELS_FOR_GATE;
@@ -1066,7 +1137,7 @@ export function Labelling() {
   const impostorReady = rail.impostors >= MIN_IMPOSTORS_FOR_WORST;
 
   function chipText(key: string): string | null {
-    const label = labels[key];
+    const label = activeLabels[key];
     if (!label) return null;
     if (label.verdict === 'contestant') {
       const contestant = label.contestant_id ? contestantsById[label.contestant_id] : undefined;
@@ -1078,10 +1149,10 @@ export function Labelling() {
   }
 
   const visible = filtered.slice(0, visibleCount);
-  // Labelling is blocked whenever the labels on disk cannot be read (a stale file, or a load
-  // failure) or the metadata is not under the current contract. A blocked page never writes.
-  const blocked = conflict !== null || labelsLoadError || metadataIssue !== null;
   const labelable = metadataIssue === null;
+  const labelStorePath = isEdge
+    ? `KV labels_${videoId}`
+    : `local_output/labels/${videoId}_labels.json`;
   const loading = !videoId || metadataQuery.isLoading || labelsQuery.isLoading;
 
   return (
@@ -1095,7 +1166,9 @@ export function Labelling() {
               {saveState === 'saving' && '儲存中…'}
               {saveState === 'saved' && `已儲存${savedAt ? ` · ${slipTime(savedAt)}` : ''}`}
               {saveState === 'failed' && <span className="font-kai text-stamp">儲存失敗</span>}
-              {saveState === 'idle' && savedAt && `已存於磁碟 · ${slipTime(savedAt)}`}
+              {saveState === 'idle' &&
+                savedAt &&
+                `${isEdge ? '已存於雲端' : '已存於磁碟'} · ${slipTime(savedAt)}`}
             </span>
             {saveState === 'failed' && (
               <Button variant="secondary" size="sm" onClick={() => void save(labelsJson)}>
@@ -1132,7 +1205,8 @@ export function Labelling() {
         {conflict !== null && (
           <div className={BANNER}>
             <p className="font-kai text-[14px] text-stamp">
-              磁碟上的標註屬於另一次處理：標註已封鎖，不會寫入任何內容，也不會從頭開始。
+              {isEdge ? '雲端' : '磁碟上'}
+              的標註屬於另一次處理：標註已封鎖，不會寫入任何內容，也不會從頭開始。
             </p>
             <p className="font-kai text-[12px] text-ink-muted">{conflict}</p>
             <div className="grid grid-cols-1 gap-3 font-mono text-[12px] text-carbon sm:grid-cols-2">
@@ -1143,7 +1217,7 @@ export function Labelling() {
               </div>
               <div className="rounded-md border border-carbon-deep/13 p-2">
                 <div className="mb-1 font-kai text-ink-muted">標註檔</div>
-                <div className="break-all">local_output/labels/{videoId}_labels.json</div>
+                <div className="break-all">{labelStorePath}</div>
                 <div className="text-ink-muted">
                   {file?.source ? (
                     <span>
@@ -1157,8 +1231,7 @@ export function Labelling() {
               </div>
             </div>
             <p className="font-kai text-[12px] text-ink-muted">
-              重新處理這條影片，或移除{' '}
-              <span className="break-all font-mono">local_output/labels/{videoId}_labels.json</span>{' '}
+              重新處理這條影片，或移除 <span className="break-all font-mono">{labelStorePath}</span>{' '}
               以從頭標註這次處理。現有判定不會被改動。
             </p>
           </div>
@@ -1176,13 +1249,11 @@ export function Labelling() {
             {!labelsLoadExpired && (
               <div className={BANNER}>
                 <p className="font-kai text-[14px] text-stamp">
-                  標註已封鎖，直到標註檔可以讀取，以免儲存時蓋掉磁碟上已有的判定。
+                  標註已封鎖，直到標註檔可以讀取，以免儲存時蓋掉
+                  {isEdge ? '雲端' : '磁碟上'}已有的判定。
                 </p>
                 <p className="font-kai text-[12px] text-ink-muted">
-                  修復或移走{' '}
-                  <span className="break-all font-mono">
-                    local_output/labels/{videoId}_labels.json
-                  </span>{' '}
+                  修復或移走 <span className="break-all font-mono">{labelStorePath}</span>{' '}
                   後重試。在此之前不會寫入任何內容。
                 </p>
               </div>
@@ -1200,11 +1271,12 @@ export function Labelling() {
               // moment ago is written first — to the video it was typed for.
               flushPendingSave();
               // An explicit choice wins over the auto-probe for the rest of the session.
+              const nextId = e.target.value || null;
               userPickedRef.current = true;
-              setVideoId(e.target.value || null);
-              setHydratedFor(null);
-              savedJsonRef.current = null;
-              closeSheet();
+              prevVideoIdRef.current = nextId;
+              liveVideoRef.current = nextId;
+              setVideoId(nextId);
+              resetVideoState();
             }}
             className="field field-select w-28 max-sm:h-11"
           >
@@ -1255,34 +1327,47 @@ export function Labelling() {
 
         {labelable && (
           <>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-kai text-[13px]">
-              <label
-                className={`flex cursor-pointer items-center gap-1.5 max-sm:min-h-11 ${
-                  unlabelledOnly ? 'text-carbon' : 'text-carbon-soft'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={unlabelledOnly}
-                  onChange={(e) => setUnlabelledOnly(e.target.checked)}
-                  className="size-4 cursor-pointer accent-carbon"
-                />
-                只看未標註
-              </label>
-              <label
-                className={`flex cursor-pointer items-center gap-1.5 max-sm:min-h-11 ${
-                  claimedOnly ? 'text-carbon' : 'text-carbon-soft'
-                }`}
-                title="只列系統已命名的軌跡，按配對分數排序，風險最高的先看"
-              >
-                <input
-                  type="checkbox"
-                  checked={claimedOnly}
-                  onChange={(e) => setClaimedOnly(e.target.checked)}
-                  className="size-4 cursor-pointer accent-carbon"
-                />
-                只看系統已命名（分數高先）
-              </label>
+            <div className="flex flex-wrap items-center gap-2 font-kai text-[13px]">
+              {TRACK_MODES.map((m) => {
+                const active = trackMode === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    aria-pressed={active}
+                    title={m.title}
+                    onClick={() => setTrackMode(m.key)}
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 transition-colors max-sm:min-h-11 ${
+                      active
+                        ? 'border-carbon-deep bg-carbon-deep font-bold text-paper-light'
+                        : 'border-carbon-deep/20 bg-paper-light text-carbon hover:bg-tint'
+                    }`}
+                  >
+                    <span>{m.label}</span>
+                    <span
+                      className={`font-mono text-[12px] font-normal tabular-nums ${
+                        active ? 'text-paper-light/80' : 'text-ink-muted'
+                      }`}
+                    >
+                      {trackModeCounts[m.key]}
+                    </span>
+                  </button>
+                );
+              })}
+              {(trackMode === 'claimed' || trackMode === 'ambiguous') && (
+                <button
+                  type="button"
+                  aria-pressed={hideLabelled}
+                  onClick={() => setHideLabelled((v) => !v)}
+                  className={`inline-flex items-center rounded border px-2.5 py-1 transition-colors max-sm:min-h-11 ${
+                    hideLabelled
+                      ? 'border-stamp bg-stamp font-semibold text-paper-light'
+                      : 'border-carbon-deep/20 bg-ground text-carbon-soft hover:bg-tint'
+                  }`}
+                >
+                  隱藏已標註
+                </button>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -1292,6 +1377,9 @@ export function Labelling() {
                     {rail.labelled} / {tracks.length}
                   </span>
                   <span className="font-kai text-[13px] text-carbon-soft">條軌跡已標註</span>
+                  <span className="font-mono text-[12px] tabular-nums text-ink-muted">
+                    {progressPct.toFixed(1)}%
+                  </span>
                 </span>
                 <span className="font-kai text-[12px] text-ink-muted">
                   在列 <span className="font-mono tabular-nums">{filtered.length}</span> 條
@@ -1449,7 +1537,7 @@ export function Labelling() {
                       </span>
                     </button>
                     {/* The tile stays a button: the undo control sits beside it, not inside. */}
-                    {cleared && !labels[track.key] && (
+                    {cleared && !activeLabels[track.key] && (
                       <button
                         type="button"
                         disabled={blocked}
@@ -1493,7 +1581,7 @@ export function Labelling() {
             <div className="flex min-w-0 flex-col gap-1">
               <h2
                 id="label-sheet-title"
-                className="font-kai text-[18px] font-normal leading-tight text-carbon-deep"
+                className="font-serif text-[20px] font-normal leading-tight text-carbon-deep"
               >
                 標註這條軌跡
               </h2>
@@ -1527,6 +1615,7 @@ export function Labelling() {
               className={`${CROP_FILL} !w-[120px] shrink-0 max-sm:self-start sm:!w-[200px]`}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1 text-[12px] text-ink-muted">
+              <div className="font-kai">配對分數</div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[28px] leading-tight tabular-nums text-carbon-deep">
                   {openTrack.representative.match_score === null
@@ -1535,7 +1624,6 @@ export function Labelling() {
                 </span>
                 <DetectionStamp detection={openTrack.representative} />
               </div>
-              <div className="font-kai">配對分數</div>
               <div className="font-mono tabular-nums">
                 檢出分數{' '}
                 {typeof openTrack.representative.det_score === 'number'
@@ -1546,6 +1634,14 @@ export function Labelling() {
                 第 {openTrack.representative.frame_number} 格 · 偵測{' '}
                 {openTrack.representative.detection_index}
               </div>
+              {videoId ? (
+                <Link
+                  to={adminPlayerHref({ videoId, timestamp: openTrack.representative.timestamp })}
+                  className="font-kai text-[12px] font-semibold text-stamp hover:underline"
+                >
+                  在播放開啟 {formatMmSs(openTrack.representative.timestamp)} →
+                </Link>
+              ) : null}
               <div className="h-1" />
               <div className="font-kai">系統認為</div>
               {openTrack.claim ? (
@@ -1584,7 +1680,7 @@ export function Labelling() {
                 </div>
               )}
               {/* The sheet stays open after a clear, so the undo has to live here as well. */}
-              {!labels[openTrack.key] && clearedLabels[openTrack.key] && (
+              {!activeLabels[openTrack.key] && clearedLabels[openTrack.key] && (
                 <div className="pt-1">
                   <Button
                     variant="ghost"
@@ -1648,7 +1744,7 @@ export function Labelling() {
           className="flex shrink-0 flex-col gap-6 border-t border-carbon-deep/13 px-4 pb-5 pt-8 sm:px-5 xl:w-[248px] xl:overflow-y-auto xl:border-l xl:border-t-0"
         >
           <section className="flex flex-col gap-1.5">
-            <h2 className="font-kai text-[18px] font-normal leading-tight text-carbon-deep">
+            <h2 className="font-serif text-[18px] font-normal leading-tight text-carbon-deep">
               判定
             </h2>
             {VERDICTS.map((v) => (
@@ -1660,7 +1756,7 @@ export function Labelling() {
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="font-kai text-[18px] font-normal leading-tight text-carbon-deep">
+            <h2 className="font-serif text-[18px] font-normal leading-tight text-carbon-deep">
               這些標註解鎖的閘門
             </h2>
             <p className="font-kai text-[12px] text-ink-muted">
@@ -1707,7 +1803,7 @@ export function Labelling() {
           </section>
 
           <section className="flex flex-col gap-1.5 text-[12px]">
-            <h2 className="font-kai text-[18px] font-normal leading-tight text-carbon-deep">
+            <h2 className="font-serif text-[18px] font-normal leading-tight text-carbon-deep">
               標註檔
             </h2>
             <FileRow label="結構" value={file?.schema ?? 'labels/v2'} />

@@ -2,12 +2,16 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import {
+  AdminErrorNotice,
   Button,
   FaceCrop,
   Masthead,
   DetectionStamp,
   Stamp,
+  adminFetch,
+  assertOk,
   formatMmSs,
+  isSessionExpired,
   LOCAL_API_OFFLINE_NOTICE,
   useCoverage,
   useSimilarity,
@@ -30,10 +34,10 @@ const tabs: { id: Tab; label: string }[] = [
 
 const QUALITIES = ['good', 'weak', 'missing'] as const;
 
-const QUALITY_CELL: Record<Contestant['quality'], string> = {
-  good: 'border-transparent',
-  weak: 'border-carbon-deep/33',
-  missing: 'border-stamp',
+const QUALITY_BAR: Record<Contestant['quality'], string> = {
+  good: 'border-l-transparent',
+  weak: 'border-l-ink-muted',
+  missing: 'border-l-stamp',
 };
 const QUALITY_SWATCH: Record<Contestant['quality'], string> = {
   good: 'bg-carbon',
@@ -164,23 +168,40 @@ function sleepUntil(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function requestProcessingJson<T>(
+  path: string,
+  init: RequestInit,
+  signal: AbortSignal,
+  isEdge: boolean,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await adminFetch(path, { ...init, signal });
+  } catch (e) {
+    // An aborted read is the page going away, not a dead API; expired Access sessions and edge
+    // failures keep their real error instead of blaming the local API.
+    if (signal.aborted || isSessionExpired(e) || isEdge) throw e;
+    throw new LocalApiUnavailableError();
+  }
+  if (!isEdge && res.status === 404) throw new LocalApiUnavailableError();
+  await assertOk(res);
+  return (await res.json()) as T;
+}
+
 async function waitForJob(
   jobId: string,
   signal: AbortSignal,
+  isEdge: boolean,
   onProgress: (job: ProcessingJob) => void,
 ): Promise<ProcessingJob> {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   for (;;) {
-    let res: Response;
-    try {
-      res = await fetch(`/api/processing/jobs/${encodeURIComponent(jobId)}`, { signal });
-    } catch (e) {
-      // An aborted read is the page going away, not a dead API.
-      if (signal.aborted) throw e;
-      throw new LocalApiUnavailableError();
-    }
-    if (!res.ok) throw new Error(`讀取工作狀態失敗：HTTP ${res.status}`);
-    const job = (await res.json()) as ProcessingJob;
+    const job = await requestProcessingJson<ProcessingJob>(
+      `/admin/api/processing/jobs/${encodeURIComponent(jobId)}`,
+      {},
+      signal,
+      isEdge,
+    );
     onProgress(job);
     // `completed_with_errors` still ended: the caller reports which reels failed.
     if (job.status === 'completed' || job.status === 'completed_with_errors') return job;
@@ -203,9 +224,12 @@ export function EmbeddingWorkbench() {
     y: number;
     text: string;
   } | null>(null);
-  const isEdge = useIsEdge() === true;
+  const edgeMode = useIsEdge();
+  const isEdge = edgeMode === true;
+  const modePending = edgeMode === undefined;
   const [running, setRunning] = useState<RefreshMode | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [refreshError, setRefreshError] = useState<unknown>(null);
   // The polled job, not a fixed label: percent and the reel being worked on come from it.
   const [jobProgress, setJobProgress] = useState<{ percent: number; video: string | null }>({
     percent: 0,
@@ -234,7 +258,9 @@ export function EmbeddingWorkbench() {
   const summary = coverageData?.summary ?? null;
   const similarityData = similarity.matrix.data ?? null;
   const topPairs: ConfusionPair[] = similarity.pairs.data ?? [];
-  const confusionLoading = similarity.matrix.isLoading || similarity.pairs.isLoading;
+  const confusionLoading =
+    !similarityData && (similarity.matrix.isFetching || similarity.pairs.isFetching);
+  const confusionError = similarity.matrix.error ?? similarity.pairs.error;
 
   const videoById = new Map(videos.map((v) => [v.id, v]));
 
@@ -274,33 +300,40 @@ export function EmbeddingWorkbench() {
       abortRef.current = controller;
       setRunning(mode);
       setNotice(null);
+      setRefreshError(null);
       setElapsedSec(0);
       setJobProgress({ percent: 0, video: null });
       try {
-        let res: Response;
-        try {
-          res = await fetch('/api/processing/trigger', {
+        const payload = await requestProcessingJson<{ job_id?: string }>(
+          '/admin/api/processing/trigger',
+          {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ mode }),
-            signal: controller.signal,
-          });
-        } catch {
-          if (controller.signal.aborted) return;
-          throw new LocalApiUnavailableError();
-        }
-        if (res.status === 404) throw new LocalApiUnavailableError();
-        if (!res.ok) {
-          const detail = await res.text().catch(() => '');
-          throw new Error(
-            `觸發工作失敗：HTTP ${res.status}${detail ? ` — ${detail.slice(0, 160)}` : ''}`,
-          );
-        }
-        const payload = (await res.json()) as { job_id?: string };
-        if (!payload.job_id) throw new Error('本機 API 未回傳 job id');
-        const finished = await waitForJob(payload.job_id, controller.signal, (job) => {
+          },
+          controller.signal,
+          isEdge,
+        );
+        if (!payload.job_id) throw new Error('API 未回傳 job id');
+        const finished = await waitForJob(payload.job_id, controller.signal, isEdge, (job) => {
           setJobProgress({ percent: job.progress ?? 0, video: job.current_video ?? null });
         });
+
+        const failedCount = finished.failures?.length ?? 0;
+        if (isEdge && mode === 'embedding-update') {
+          if (failedCount > 0) {
+            setNotice({
+              tone: 'error',
+              text: `工作完成，但有 ${failedCount} 個項目失敗。`,
+            });
+            return;
+          }
+          setNotice({
+            tone: 'ok',
+            text: '參考向量已重建並寫入 bucket；重新處理影片並經 publish:metadata 發佈後才會更新覆蓋率與相似度。',
+          });
+          return;
+        }
 
         // Everything a finished job can change: coverage, the read models derived from it, and
         // the detections shown on the detail tab.
@@ -326,7 +359,6 @@ export function EmbeddingWorkbench() {
           });
           return;
         }
-        const failedCount = finished.failures?.length ?? 0;
         if (failedCount > 0) {
           setNotice({
             tone: 'error',
@@ -344,7 +376,9 @@ export function EmbeddingWorkbench() {
       } catch (e) {
         // Navigating away aborts the poll; that is not a failure to report.
         if (controller.signal.aborted) return;
-        if (e instanceof LocalApiUnavailableError) {
+        if (isSessionExpired(e)) {
+          setRefreshError(e);
+        } else if (e instanceof LocalApiUnavailableError) {
           setNotice({ tone: 'error', text: LOCAL_API_OFFLINE_NOTICE });
         } else {
           setNotice({ tone: 'error', text: e instanceof Error ? e.message : '操作失敗' });
@@ -353,7 +387,7 @@ export function EmbeddingWorkbench() {
         if (!controller.signal.aborted) setRunning(null);
       }
     },
-    [queryClient, similarity],
+    [isEdge, queryClient, similarity],
   );
 
   const switchTab = useCallback(
@@ -465,7 +499,7 @@ export function EmbeddingWorkbench() {
           <Button
             className="max-sm:h-11 max-sm:grow"
             onClick={() => void runRefresh('embedding-update')}
-            disabled={running !== null}
+            disabled={running !== null || modePending}
           >
             {refreshLabel('embedding-update', '重建全部參考向量')}
           </Button>
@@ -473,7 +507,7 @@ export function EmbeddingWorkbench() {
             variant="primary"
             className="max-sm:h-11 max-sm:grow"
             onClick={() => void runRefresh('coverage-refresh')}
-            disabled={running !== null || isEdge}
+            disabled={running !== null || modePending || isEdge}
           >
             {refreshLabel('coverage-refresh', '更新覆蓋率 / 相似度')}
           </Button>
@@ -486,6 +520,8 @@ export function EmbeddingWorkbench() {
           <code className="font-mono">npm run publish:metadata</code> 發佈，不由工作寫入。
         </p>
       )}
+
+      {refreshError ? <AdminErrorNotice error={refreshError} label="操作失敗" /> : null}
 
       {notice && (
         <div
@@ -565,7 +601,7 @@ export function EmbeddingWorkbench() {
               </div>
 
               <div className="flex flex-row flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                <h2 className="font-kai text-[18px] font-normal text-carbon-deep">參賽者</h2>
+                <h2 className="font-serif text-[20px] font-normal text-carbon-deep">參賽者</h2>
                 <div className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1 font-kai text-[12px] text-carbon-soft">
                   {QUALITIES.map((q) => (
                     <span key={q} className="flex flex-row items-center gap-1.5">
@@ -581,7 +617,7 @@ export function EmbeddingWorkbench() {
                   <button
                     key={c.id}
                     type="button"
-                    className={`flex h-[51px] min-w-0 cursor-pointer flex-row items-center gap-2 rounded border p-1 text-left hover:bg-tint ${QUALITY_CELL[c.quality]}`}
+                    className={`flex h-[51px] min-w-0 cursor-pointer flex-row items-center gap-2 border-l-2 px-2 py-1 text-left hover:bg-tint ${QUALITY_BAR[c.quality]}`}
                     title={`${c.avg_match_score.toFixed(4)} 餘弦平均`}
                     aria-label={`#${c.id} ${c.nickname}，${QUALITY_WORD[c.quality]}，查看詳情`}
                     onClick={() => selectContestantForDetail(c)}
@@ -597,17 +633,11 @@ export function EmbeddingWorkbench() {
                       </span>
                       <span className="flex flex-row justify-between gap-1 text-[12px] leading-tight">
                         <span className="font-mono tabular-nums text-ink-muted">#{c.id}</span>
-                        {c.quality === 'good' ? (
+                        {c.quality === 'missing' ? (
+                          <span className="font-kai text-stamp">{QUALITY_WORD.missing}</span>
+                        ) : (
                           <span className="font-mono tabular-nums text-carbon-soft">
                             {c.avg_match_score.toFixed(2)}
-                          </span>
-                        ) : (
-                          <span
-                            className={`font-kai ${
-                              c.quality === 'missing' ? 'text-stamp' : 'text-ink-muted'
-                            }`}
-                          >
-                            {QUALITY_WORD[c.quality]}
                           </span>
                         )}
                       </span>
@@ -632,7 +662,7 @@ export function EmbeddingWorkbench() {
                     <ArrowLeft aria-hidden className="size-4" />
                     返回
                   </Button>
-                  <h2 className="min-w-0 flex-1 truncate font-kai text-[18px] font-normal text-carbon-deep">
+                  <h2 className="min-w-0 flex-1 truncate font-serif text-[24px] font-semibold text-carbon-deep">
                     <span className="font-mono tabular-nums">#{selectedContestant.id}</span>{' '}
                     {selectedContestant.name}
                   </h2>
@@ -644,7 +674,7 @@ export function EmbeddingWorkbench() {
                     size="sm"
                     className="max-sm:h-11 max-sm:w-full"
                     onClick={() => void runRefresh('coverage-refresh')}
-                    disabled={running !== null || isEdge}
+                    disabled={running !== null || modePending || isEdge}
                     title={
                       isEdge
                         ? '雲端環境不提供：覆蓋率與相似度由 bucket 經 npm run publish:metadata 發佈'
@@ -658,7 +688,7 @@ export function EmbeddingWorkbench() {
                 <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
                   <div className="flex w-full shrink-0 flex-col gap-5 max-lg:order-last lg:w-[340px]">
                     <section className="flex flex-col gap-2">
-                      <h3 className="font-kai text-[18px] font-normal text-carbon-deep">
+                      <h3 className="font-serif text-[18px] font-normal text-carbon-deep">
                         參考來源
                       </h3>
                       <div className="flex flex-row gap-3">
@@ -685,7 +715,7 @@ export function EmbeddingWorkbench() {
                       </div>
                     </section>
                     <section className="flex flex-col gap-2">
-                      <h3 className="font-kai text-[18px] font-normal text-carbon-deep">統計</h3>
+                      <h3 className="font-serif text-[18px] font-normal text-carbon-deep">統計</h3>
                       <dl className="flex flex-col">
                         <StatRow
                           label="平均配對分數"
@@ -706,7 +736,7 @@ export function EmbeddingWorkbench() {
 
                   <section className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="flex flex-row items-end justify-between gap-3">
-                      <h3 className="font-kai text-[18px] font-normal text-carbon-deep">
+                      <h3 className="font-serif text-[18px] font-normal text-carbon-deep">
                         影片中偵測到的臉
                       </h3>
                       {detectionsLoading ? (
@@ -796,10 +826,16 @@ export function EmbeddingWorkbench() {
               <div className="py-12 text-center font-kai text-[14px] text-carbon-soft">
                 正在讀取相似度資料…
               </div>
+            ) : confusionError ? (
+              <AdminErrorNotice
+                error={confusionError}
+                label="無法讀取相似度資料"
+                onRetry={() => similarity.load()}
+              />
             ) : similarityData ? (
               <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
                 <section className="flex min-w-0 shrink-0 flex-col gap-2">
-                  <h2 className="font-kai text-[18px] font-normal text-carbon-deep">
+                  <h2 className="font-serif text-[20px] font-normal text-carbon-deep">
                     參賽者兩兩相似度（{similarityData.stats.contestant_count} ×{' '}
                     {similarityData.stats.contestant_count}）
                   </h2>
@@ -853,7 +889,7 @@ export function EmbeddingWorkbench() {
                 </section>
 
                 <section className="flex min-w-0 flex-1 flex-col gap-2">
-                  <h2 className="font-kai text-[18px] font-normal text-carbon-deep">
+                  <h2 className="font-serif text-[20px] font-normal text-carbon-deep">
                     最易混淆的配對
                   </h2>
                   <div className="flex flex-col">
@@ -904,7 +940,9 @@ export function EmbeddingWorkbench() {
           {/* 未配對 */}
           {activeTab === 'unmatched' && (
             <div className="py-12 text-center font-kai">
-              <h2 className="mb-2 text-[18px] font-normal text-carbon-deep">未配對的臉</h2>
+              <h2 className="mb-2 font-serif text-[20px] font-normal text-carbon-deep">
+                未配對的臉
+              </h2>
               <p className="text-[14px] text-carbon-soft">
                 執行分群流程（第五階段）後，未能辨識的臉會分群顯示在這裡。
               </p>

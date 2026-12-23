@@ -5,28 +5,35 @@
    were never emitted. Scan it explicitly. */
 @source '../../shared';
 
-/* 存根 — the office copy of the request slip. Same paper, one step dirtier. */
+/* 存根 — the office copy of 造星畫報. Cooler ground, shared ink and stage tokens. */
 @theme {
   --font-sans: 'Noto Sans TC', system-ui, sans-serif;
   --font-serif: 'Noto Serif TC', serif;
-  --font-kai: 'LXGW WenKai TC', 'Noto Serif TC', serif;
+  /* Legacy utility name: `font-kai` now resolves to the UI sans. No calligraphic Kai. */
+  --font-kai: 'Noto Sans TC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-paper: #ede3b6;
-  --color-paper-light: #faf3d7;
-  --color-paper-dark: #e7dbab;
-  --color-paper-deep: #dccd96;
-  --color-copy: #c6dae9;
-  --color-carbon: #2b2f6b;
-  --color-carbon-deep: #1f2455;
-  --color-carbon-soft: #4a4f8c;
-  --color-stamp: #ae3b2c;
-  --color-ledger: #8a857a;
+  --color-paper: #dcdcd7;
+  --color-paper-light: #fafaf7;
+  --color-paper-dark: #d2d2cd;
+  --color-paper-deep: #c7c7c2;
+  --color-copy: #d8dee2;
+  --color-carbon: #222428;
+  --color-carbon-deep: #111214;
+  --color-carbon-soft: #5b5f63;
+  --color-stamp: #b83324;
+  --color-ledger: #7b7e81;
 
-  /* Sharpened 存根: page ground, nav tint, and the muted ink that passes contrast on paper. */
-  --color-ground: #fbf6e3;
-  --color-tint: #f4edcf;
-  --color-ink-muted: #68645a;
+  /* The office copy: cooler ground, shared ink and vermilion accent. */
+  --color-ground: #f2f1ed;
+  --color-tint: #e8e7e2;
+  --color-ink-muted: #6a6d70;
+
+  /* Dark theater tokens shared with the viewer screening room. */
+  --color-stage: #0d0e0f;
+  --color-stage-panel: #17191c;
+  --color-stage-ink: #f7f6f2;
+  --color-stage-muted: #9ca0a6;
 }
 
 html,
@@ -69,7 +76,7 @@ body {
   .field-select {
     appearance: none;
     padding-right: 2rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a4f8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5f63' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.5rem center;
     background-size: 1rem;

@@ -1,32 +1,31 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useMemo, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { frameAt, sampleGap } from '../lib/frameAt';
 import type { FaceDetection, FrameData, VideoMetadata } from '../types';
 
 export function useViewerMetadata(apiBase: string, videoId: string | null) {
-  const [metadata, setMetadata] = useState<VideoMetadata | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const query = useQuery<VideoMetadata>({
+    queryKey: apiBase ? ['dense-metadata', videoId, apiBase] : ['dense-metadata', videoId],
+    enabled: !!videoId,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async ({ signal }) => {
+      const res = await fetch(
+        `${apiBase}/api/videos/metadata/dense/${encodeURIComponent(videoId!)}`,
+        { signal },
+      );
+      if (!res.ok) throw new Error(`Failed to load metadata: ${res.status}`);
+      return (await res.json()) as VideoMetadata;
+    },
+  });
 
-  // Load metadata when videoId changes
-  useEffect(() => {
-    if (!videoId) return;
-    setLoading(true);
-    setError(null);
-
-    fetch(`${apiBase}/api/videos/metadata/dense/${encodeURIComponent(videoId)}`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Failed to load metadata: ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        setMetadata(data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message);
-        setLoading(false);
-      });
-  }, [apiBase, videoId]);
+  const metadata = videoId ? (query.data ?? null) : null;
+  const loading = Boolean(videoId) && query.isLoading;
+  const error =
+    videoId && query.error
+      ? query.error instanceof Error
+        ? query.error.message
+        : String(query.error)
+      : null;
 
   // Sort frame_data by timestamp for binary search
   const sortedFrames = useMemo(() => {

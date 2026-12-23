@@ -1,5 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
 import {
   BAND_CUTOFFS,
   AdminErrorNotice,
@@ -8,6 +10,7 @@ import {
   Masthead,
   Stamp,
   adminFetch,
+  adminPlayerHref,
   assertOk,
   bandFor,
   flagScore,
@@ -57,6 +60,7 @@ const STATUS_WORD: Record<FlaggedFace['status'], string> = {
 };
 
 const STATUS_TABS: FlaggedFace['status'][] = ['pending', 'accepted', 'rejected'];
+const TRAY_PAGE_SIZE = 200;
 
 /**
  * 待核 — the flag queue beside the sheet being decided: what the system saw against who it was
@@ -70,9 +74,15 @@ export function Flagging() {
   const [statusFilter, setStatusFilter] = useState<'all' | FlaggedFace['status']>('pending');
   const [videoFilter, setVideoFilter] = useState('');
   const [bandFilter, setBandFilter] = useState<'all' | Band>('all');
+  const [visibleCount, setVisibleCount] = useState(TRAY_PAGE_SIZE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setVisibleCount(TRAY_PAGE_SIZE);
+  }, [statusFilter, videoFilter, bandFilter]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [reassignTo, setReassignTo] = useState<string>('');
+  const [reassignQuery, setReassignQuery] = useState('');
+  const [reassignActiveIndex, setReassignActiveIndex] = useState(0);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // The last failed write (ApiError with the server's detail, or an expired session) and the last
@@ -111,13 +121,12 @@ export function Flagging() {
     [filtered, focusedId],
   );
 
-  // Reset the reassign picker only when the focused slip (or its filing) changes. Depending on
-  // reassignTo here would snap every pick straight back, making 改派 impossible.
+  // Reset the reassign picker whenever the focused slip (or its filing) changes.
   const focusedKey = focused ? `${focused.id}:${focused.contestant_id}` : '';
   useEffect(() => {
-    if (focused) setReassignTo(String(focused.contestant_id));
+    setReassignQuery('');
+    setReassignActiveIndex(0);
     setReassignOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedKey]);
 
   const { data: videos = [] } = useVideos('', { includeTests: true });
@@ -140,23 +149,49 @@ export function Flagging() {
   );
   const streamUrl = videos.find((v) => v.id === focused?.video_id)?.stream_url;
 
-  const reassignRef = useRef<HTMLSelectElement>(null);
+  const reassignInputRef = useRef<HTMLInputElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
+
+  const reassignHits = useMemo(() => {
+    const list = (contestants as Contestant[]).filter(
+      (c) => !focused || Number(c.id) !== focused.contestant_id,
+    );
+    const needle = reassignQuery.trim().toLowerCase();
+    if (!needle) return list;
+    return list.filter(
+      (c) =>
+        String(c.id).startsWith(needle) ||
+        (c.nickname ?? '').toLowerCase().includes(needle) ||
+        (c.name ?? '').toLowerCase().includes(needle),
+    );
+  }, [contestants, focused, reassignQuery]);
+
+  useEffect(() => {
+    setReassignActiveIndex(0);
+  }, [reassignQuery, reassignOpen]);
+
+  function focusSlip(nextId: string) {
+    const nextIndex = filtered.findIndex((f) => f.id === nextId);
+    if (nextIndex >= visibleCount) setVisibleCount(nextIndex + 1);
+    setFocusedId(nextId);
+  }
 
   function goNext() {
     if (!focused) return;
     const next = filtered[filtered.findIndex((f) => f.id === focused.id) + 1];
-    if (next) setFocusedId(next.id);
+    if (next) focusSlip(next.id);
   }
 
   function openReassign() {
+    setReassignQuery('');
+    setReassignActiveIndex(0);
     setReassignOpen(true);
-    reassignRef.current?.focus();
+    reassignInputRef.current?.focus();
   }
 
   // The picker mounts on open, so a first open has to focus it after the render.
   useEffect(() => {
-    if (reassignOpen) reassignRef.current?.focus();
+    if (reassignOpen) reassignInputRef.current?.focus();
   }, [reassignOpen]);
   /**
    * 作廢 is destructive and only the latest single decision can be undone, so it always asks
@@ -177,14 +212,22 @@ export function Flagging() {
     void applyStatus(faceId, 'rejected');
   }
 
+  function nextPendingAfter(currentId: string): FlaggedFace | undefined {
+    const i = filtered.findIndex((f) => f.id === currentId);
+    if (i < 0) return filtered.find((f) => f.status === 'pending');
+    return (
+      filtered.slice(i + 1).find((f) => f.status === 'pending') ??
+      (i > 0 ? filtered.slice(0, i).find((f) => f.status === 'pending') : undefined)
+    );
+  }
+
   async function decideFocused(status: 'accepted' | 'rejected') {
     if (!focused || focused.status !== 'pending') return;
     if (status === 'rejected' && !confirmReject(1)) return;
-    const i = filtered.findIndex((f) => f.id === focused.id);
-    const next = filtered.slice(i + 1).find((f) => f.status === 'pending');
+    const next = nextPendingAfter(focused.id);
     // A rejected write keeps the slip under the stamps, so 1/2 retries it instead of skipping it.
     if (!(await applyStatus(focused.id, status))) return;
-    if (next) setFocusedId(next.id);
+    if (next) focusSlip(next.id);
   }
 
   // Keyboard: 1 蓋印 / 2 作廢 / 3 改派 / ↓ 下一張. Silent while typing in a field or while any
@@ -336,27 +379,44 @@ export function Flagging() {
     setNotice(failed.size > 0 ? `${word} ${done} 張 · ${failed.size} 失敗` : `${word} ${done} 張`);
   }
 
-  async function reassignFace() {
-    if (!focused || !reassignTo) return;
-    // Unchanged picker = no write: the face is already filed there.
-    if (reassignTo === String(focused.contestant_id)) return;
+  async function reassignFace(targetContestantId: string, andAccept = false) {
+    if (!focused || !targetContestantId) return;
+    if (targetContestantId === String(focused.contestant_id) && !andAccept) return;
+    const nextPending = nextPendingAfter(focused.id);
+    setBusy(true);
     setWriteError(null);
     setNotice('');
     setLastDecision(null);
     try {
-      const res = await adminFetch('/admin/api/faces/flag/update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ face_id: focused.id, contestant_id: Number(reassignTo) }),
-      });
-      await assertOk(res);
+      if (targetContestantId !== String(focused.contestant_id)) {
+        const res = await adminFetch('/admin/api/faces/flag/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            face_id: focused.id,
+            contestant_id: Number(targetContestantId),
+          }),
+        });
+        await assertOk(res);
+      }
+      if (andAccept) {
+        await updateFaceStatus(focused.id, 'accepted');
+      }
     } catch (e) {
       setWriteError(e);
       return;
+    } finally {
+      setBusy(false);
     }
     setReassignOpen(false);
-    setNotice(`已改派 · SLIP ${String(focused.id).slice(-4).toUpperCase()}`);
+    setReassignQuery('');
+    setNotice(
+      andAccept
+        ? `已改派並蓋印 · #${targetContestantId}`
+        : `已改派回待核 · SLIP ${String(focused.id).slice(-4).toUpperCase()}`,
+    );
     refreshAfterDecision();
+    if (andAccept && nextPending) focusSlip(nextPending.id);
   }
 
   function toggleSelection(id: string) {
@@ -489,9 +549,38 @@ export function Flagging() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-4 py-14 text-center sm:px-5">
-            <div className="font-kai text-[15px] text-carbon-deep">這一疊是空的</div>
+            <div className="font-serif text-[20px] text-carbon-deep">這一疊是空的</div>
             <div className="mt-1 font-kai text-[13px] text-ink-muted">
-              沒有符合目前條件的待核紀錄。
+              {statusFilter === 'pending' && flaggedFaces.length > 0
+                ? '沒有待核紀錄。其他狀態仍有紀錄可以查看。'
+                : '沒有符合目前條件的待核紀錄。'}
+            </div>
+            <div className="mt-5 flex flex-row flex-wrap justify-center gap-2">
+              {statusFilter !== 'all' && flaggedFaces.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setVideoFilter('');
+                    setBandFilter('all');
+                  }}
+                  className="h-9 rounded-md border border-stamp px-3 font-kai text-[13px] text-stamp hover:bg-stamp/5 max-sm:h-11"
+                >
+                  看全部 {flaggedFaces.length} 張
+                </button>
+              ) : null}
+              {videoFilter !== '' || bandFilter !== 'all' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoFilter('');
+                    setBandFilter('all');
+                  }}
+                  className="h-9 rounded-md border border-carbon-deep/33 px-3 font-kai text-[13px] text-carbon-soft hover:bg-tint max-sm:h-11"
+                >
+                  清除篩選
+                </button>
+              ) : null}
             </div>
           </div>
         ) : (
@@ -499,7 +588,7 @@ export function Flagging() {
             ref={trayRef}
             className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3 max-lg:max-h-[50vh]"
           >
-            {filtered.slice(0, 200).map((face) => {
+            {filtered.slice(0, visibleCount).map((face) => {
               const isFocused = focused?.id === face.id;
               const c = contestantOf(face.contestant_id);
               const isPending = face.status === 'pending';
@@ -535,10 +624,16 @@ export function Flagging() {
                       }
                     }
                   }}
-                  className={`group flex h-16 shrink-0 cursor-pointer flex-row items-center gap-2.5 rounded-md px-2 ${
+                  className={`group relative flex h-16 shrink-0 cursor-pointer flex-row items-center gap-2.5 rounded-md px-2 ${
                     isFocused ? 'bg-tint' : 'hover:bg-tint/50'
                   }`}
                 >
+                  {isFocused ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-2 left-0 top-2 w-[2px] bg-stamp"
+                    />
+                  ) : null}
                   <input
                     type="checkbox"
                     checked={selected.has(face.id)}
@@ -614,6 +709,19 @@ export function Flagging() {
                 </div>
               );
             })}
+            {visibleCount < filtered.length && (
+              <div className="flex justify-center py-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="max-sm:h-11"
+                  onClick={() => setVisibleCount((n) => n + TRAY_PAGE_SIZE)}
+                >
+                  再顯示 {Math.min(TRAY_PAGE_SIZE, filtered.length - visibleCount)} 張（尚餘{' '}
+                  {filtered.length - visibleCount}）
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -648,16 +756,27 @@ export function Flagging() {
             <div className="flex shrink-0 flex-col gap-1">
               <div className="flex flex-row flex-wrap items-end justify-between gap-x-6 gap-y-1">
                 <div className="flex min-w-0 flex-row items-end gap-2.5">
-                  <h2 className="truncate font-kai text-[32px] font-normal leading-tight text-carbon-deep">
+                  <h2 className="truncate font-serif text-[32px] font-semibold leading-tight text-carbon-deep">
                     {focusedContestant?.nickname ?? `#${focused.contestant_id}`}
                   </h2>
                   <span className="shrink-0 pb-1 font-kai text-[14px] text-carbon-soft">
                     {focusedContestant?.name ?? '—'} · 編號 {focused.contestant_id}
                   </span>
                 </div>
-                <span className="shrink-0 pb-1 font-mono text-[12px] text-ink-muted">
-                  {formatMmSs(focused.timestamp)} · {videoShortName(focused.video_id)}
-                  {context.strip[2] ? ` · 第 ${context.strip[2].frame_number} 格` : ''}
+                <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pb-1 font-mono text-[12px] text-ink-muted">
+                  <span>
+                    {formatMmSs(focused.timestamp)} · {videoShortName(focused.video_id)}
+                    {context.strip[2] ? ` · 第 ${context.strip[2].frame_number} 格` : ''}
+                  </span>
+                  <Link
+                    to={adminPlayerHref({
+                      videoId: focused.video_id,
+                      timestamp: focused.timestamp,
+                    })}
+                    className="font-kai text-[12px] font-semibold text-stamp hover:underline"
+                  >
+                    在播放開啟 →
+                  </Link>
                 </span>
               </div>
               {focused.user_label && (
@@ -772,6 +891,7 @@ export function Flagging() {
                   >
                     {frame && streamUrl ? (
                       <video
+                        key={`${focused.video_id}-${frame.frame_number}`}
                         src={`${streamUrl}#t=${frame.timestamp}`}
                         preload="metadata"
                         muted
@@ -795,31 +915,45 @@ export function Flagging() {
             <div className="flex-1" />
 
             {reassignOpen && (
-              <div className="flex shrink-0 flex-col gap-1">
-                <div className="flex flex-row flex-wrap items-center gap-2">
-                  <label className="flex min-w-0 flex-1 max-sm:basis-full flex-row items-center gap-2 font-kai text-[14px] text-carbon">
-                    <span className="shrink-0">改派給</span>
-                    <select
-                      ref={reassignRef}
-                      value={reassignTo}
-                      onChange={(e) => setReassignTo(e.target.value)}
-                      className="field field-select min-w-0 flex-1"
-                    >
-                      {(contestants as Contestant[]).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          #{c.id} · {c.nickname} ({c.name})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Button
-                    className="max-sm:h-11"
-                    size="sm"
-                    disabled={reassignTo === String(focused.contestant_id)}
-                    onClick={() => void reassignFace()}
-                  >
-                    確定改派
-                  </Button>
+              <div className="flex shrink-0 flex-col gap-1.5 rounded border border-carbon-deep/20 bg-paper-light p-3">
+                <div className="flex flex-row items-center gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-2.5 top-2 size-4 text-carbon-soft max-sm:top-3.5"
+                    />
+                    <input
+                      ref={reassignInputRef}
+                      type="search"
+                      aria-label="搜尋改派對象"
+                      value={reassignQuery}
+                      onChange={(e) => setReassignQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setReassignOpen(false);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setReassignActiveIndex((i) =>
+                            reassignHits.length === 0
+                              ? 0
+                              : Math.min(i + 1, reassignHits.length - 1),
+                          );
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          setReassignActiveIndex((i) => Math.max(i - 1, 0));
+                        } else if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const target = reassignHits[reassignActiveIndex];
+                          if (!busy && target) {
+                            void reassignFace(String(target.id), e.shiftKey);
+                          }
+                        }
+                      }}
+                      placeholder="輸入編號、暱稱或姓名搜尋改派對象…"
+                      className="field w-full pl-8 placeholder:text-ink-muted max-sm:h-11"
+                    />
+                  </div>
                   <Button
                     className="max-sm:h-11"
                     size="sm"
@@ -829,35 +963,90 @@ export function Flagging() {
                     取消
                   </Button>
                 </div>
-                {/* Reassign is not a silent relabel: the endpoint files the slip under the new
-                    contestant and puts it back in 待核, so a human must decide it again. */}
+                <div
+                  role="listbox"
+                  aria-label="改派候選參賽者"
+                  className="max-h-[168px] overflow-y-auto rounded border border-carbon-deep/13 bg-ground"
+                >
+                  {reassignHits.length === 0 ? (
+                    <p className="px-3 py-2 font-kai text-[12px] text-ink-muted">
+                      沒有參賽者符合「{reassignQuery}」。
+                    </p>
+                  ) : (
+                    reassignHits.map((c, idx) => {
+                      const active = idx === reassignActiveIndex;
+                      return (
+                        <div
+                          key={c.id}
+                          role="option"
+                          aria-selected={active}
+                          className={`flex min-h-9 flex-row items-center gap-2 border-b border-carbon-deep/10 px-2.5 py-1 last:border-b-0 ${
+                            active ? 'bg-tint' : 'hover:bg-tint/60'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onMouseEnter={() => setReassignActiveIndex(idx)}
+                            onClick={() => void reassignFace(String(c.id), false)}
+                            className="flex min-w-0 flex-1 flex-row items-center gap-2 text-left font-kai disabled:opacity-45"
+                          >
+                            <span className="font-mono text-[12px] tabular-nums text-carbon-soft">
+                              #{String(c.id).padStart(2, '0')}
+                            </span>
+                            <span className="truncate text-[14px] font-semibold text-carbon-deep">
+                              {c.nickname}
+                            </span>
+                            <span className="truncate text-[12px] text-ink-muted">{c.name}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void reassignFace(String(c.id), true)}
+                            className="shrink-0 rounded px-2 py-1 font-kai text-[12px] font-semibold text-stamp hover:bg-stamp/10 disabled:opacity-45 max-sm:min-h-11"
+                          >
+                            改派並蓋印
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
                 <span className="font-kai text-[12px] leading-snug text-ink-muted">
-                  改派會把這張退回待核，需要重新核對。
+                  Enter 改派回待核 · Shift+Enter 直接改派並蓋印 · Esc 取消
                 </span>
               </div>
             )}
 
-            <div className="flex shrink-0 flex-row flex-wrap items-center gap-2">
-              <Button
-                className="max-sm:h-11"
-                variant="primary"
-                keycap="1"
-                disabled={focused.status !== 'pending'}
-                onClick={() => void applyStatus(focused.id, 'accepted')}
-              >
-                蓋印確認
-              </Button>
-              <Button
-                className="max-sm:h-11"
-                keycap="2"
-                disabled={focused.status !== 'pending'}
-                onClick={() => rejectOne(focused.id)}
-              >
-                作廢
-              </Button>
-              <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>
-                改派給…
-              </Button>
+            <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 border-t border-carbon-deep/13 pt-3">
+              {focused.status === 'pending' ? (
+                <>
+                  <Button
+                    className="max-sm:h-11"
+                    variant="primary"
+                    keycap="1"
+                    onClick={() => void applyStatus(focused.id, 'accepted')}
+                  >
+                    蓋印確認
+                  </Button>
+                  <Button className="max-sm:h-11" keycap="2" onClick={() => rejectOne(focused.id)}>
+                    作廢
+                  </Button>
+                  <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>
+                    改派給…
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Stamp tilt>{STATUS_WORD[focused.status]}</Stamp>
+                  <span className="font-kai text-[13px] text-ink-muted">
+                    {focused.status === 'accepted' ? '這張已核對。' : '這張已作廢。'}
+                  </span>
+                  <Button className="max-sm:h-11" keycap="3" onClick={openReassign}>
+                    改派給…
+                  </Button>
+                </>
+              )}
               <span className="flex-1" />
               <Button className="max-sm:h-11" variant="ghost" keycap="↓" onClick={goNext}>
                 下一張

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { ContestantTimelineEntry, FrameData } from '../types';
-import { ledgerRows, spanPercent } from './ledgerRows';
+import { ledgerRows, pickFaceSrc, spanPercent } from './ledgerRows';
 
 const entry = (over: Partial<ContestantTimelineEntry>): ContestantTimelineEntry =>
   ({
@@ -163,6 +163,89 @@ describe('ledgerRows', () => {
 
   it('has no rows without a timeline', () => {
     expect(ledgerRows(undefined, 'appearances')).toEqual([]);
+  });
+
+  it('groups appearances into contiguous segments with a 1.0s gap tolerance', () => {
+    const rows = ledgerRows(
+      {
+        '7': entry({
+          total_appearances: 4,
+          appearances: [
+            { timestamp: 12.0, frame_number: 72, match_score: 0.45, bbox: [0, 0, 1, 1] },
+            { timestamp: 12.8, frame_number: 77, match_score: 0.52, bbox: [0, 0, 1, 1] },
+            { timestamp: 13.8, frame_number: 83, match_score: 0.48, bbox: [0, 0, 1, 1] },
+            { timestamp: 20.0, frame_number: 120, match_score: 0.61, bbox: [0, 0, 1, 1] },
+          ],
+        }),
+        '15': entry({
+          total_appearances: 0,
+          appearances: [],
+        }),
+      },
+      'appearances',
+    );
+    expect(rows[0].segments).toEqual([
+      {
+        start: 12.0,
+        end: 13.8,
+        count: 3,
+        maxScore: 0.52,
+        decided: false,
+        firstFrameNumber: 72,
+      },
+      {
+        start: 20.0,
+        end: 20.0,
+        count: 1,
+        maxScore: 0.61,
+        decided: false,
+        firstFrameNumber: 120,
+      },
+    ]);
+    expect(rows[1].segments).toEqual([]);
+  });
+
+  it('marks flag-only segments as decided with null maxScore', () => {
+    const rows = ledgerRows(
+      {
+        '3': entry({
+          average_match_score: null,
+          appearances: [
+            {
+              timestamp: 5.0,
+              frame_number: 30,
+              match_score: null,
+              match_source: 'flag',
+              bbox: [0, 0, 1, 1],
+            },
+          ],
+        }),
+      },
+      'appearances',
+    );
+    expect(rows[0].segments).toEqual([
+      {
+        start: 5.0,
+        end: 5.0,
+        count: 1,
+        maxScore: null,
+        decided: true,
+        firstFrameNumber: 30,
+      },
+    ]);
+  });
+});
+
+describe('pickFaceSrc', () => {
+  it('prefers crop, falls back to portrait, then stops at null without looping', () => {
+    const crop = '/api/faces/crop?video_id=1&frame_number=1&detection_index=0&width=64';
+    const portrait = '/portraits/1.webp';
+
+    expect(pickFaceSrc(crop, portrait, new Set())).toBe(crop);
+    expect(pickFaceSrc(crop, portrait, new Set([crop]))).toBe(portrait);
+    expect(pickFaceSrc(crop, portrait, new Set([crop, portrait]))).toBeNull();
+    expect(pickFaceSrc(null, portrait, new Set([portrait]))).toBeNull();
+    expect(pickFaceSrc(null, null, new Set())).toBeNull();
   });
 });
 

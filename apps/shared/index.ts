@@ -5,5 +5,6 @@ export * from './lib/flags';
 export * from './lib/reels';
 export * from './lib/notices';
 export * from './lib/adminApi';
+export * from './lib/segments';
 export * from './components';
 export * from './hooks';

@@ -1,3 +1,4 @@
+import { buildAppearanceSegments, type AppearanceSegment } from '../lib/segments';
 import type { ContestantTimelineEntry, FrameData } from '../types';
 
 export type LedgerSort = 'appearances' | 'avgMatchScore';
@@ -14,6 +15,8 @@ export interface LedgerRow {
   decided: boolean;
   firstSeen: number;
   lastSeen: number;
+  /** Contiguous appearance intervals grouped with a 1.0s gap. */
+  segments: AppearanceSegment[];
   /** Where `/api/faces/crop` finds this contestant's best face in the reel. */
   crop: { frameNumber: number; detectionIndex: number } | null;
 }
@@ -51,6 +54,7 @@ export function ledgerRows(
         decided: !best && (info.appearances ?? []).some((a) => a.match_source === 'flag'),
         firstSeen: info.first_appearance,
         lastSeen: info.last_appearance,
+        segments: buildAppearanceSegments(info.appearances, 1.0),
         crop:
           shown && detectionIndex >= 0 ? { frameNumber: shown.frame_number, detectionIndex } : null,
       };
@@ -60,6 +64,17 @@ export function ledgerRows(
         ? b.appearances - a.appearances
         : (b.avgMatchScore ?? -Infinity) - (a.avgMatchScore ?? -Infinity),
     );
+}
+
+/** Pick the first face URL that has not already failed; returns null once all candidates fail. */
+export function pickFaceSrc(
+  crop: string | null,
+  portrait: string | null,
+  failed: ReadonlySet<string>,
+): string | null {
+  if (crop && !failed.has(crop)) return crop;
+  if (portrait && !failed.has(portrait)) return portrait;
+  return null;
 }
 
 /** A first-to-last span as percentages of the reel; null while the duration is unknown. */

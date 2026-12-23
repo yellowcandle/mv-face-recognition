@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { FaceDetection } from '../../types';
-import { faceName, squareCrop, tickPercent } from './faceView';
+import type { FaceDetection, FrameData } from '../../types';
+import { buildQueueEntries, faceName, squareCrop, tickPercent } from './faceView';
 
 const face = (over: Partial<FaceDetection>): FaceDetection => ({
   bbox: [0, 0, 1, 1],
@@ -61,5 +61,69 @@ describe('tickPercent', () => {
 
   it('is zero before the duration is known', () => {
     expect(tickPercent(50, 0)).toBe(0);
+  });
+});
+
+describe('buildQueueEntries', () => {
+  const det = (
+    contestant_id: string,
+    match_score: number | null,
+    match_source?: 'frame' | 'track' | 'flag' | null,
+  ) => ({
+    contestant_id,
+    contestant_name: `Name ${contestant_id}`,
+    contestant_nickname: `Nick ${contestant_id}`,
+    match_score,
+    match_source,
+    det_score: 0.9,
+    bbox: [0, 0, 0.2, 0.2] as [number, number, number, number],
+  });
+
+  const frame = (
+    frame_number: number,
+    timestamp: number,
+    detections: FrameData['detections'],
+  ): FrameData => ({
+    frame_number,
+    timestamp,
+    detections_count: detections.length,
+    recognitions_count: detections.length,
+    detections,
+  });
+
+  it('does not re-list a contestant after a brief absence under gapSec', () => {
+    const entries = buildQueueEntries([
+      frame(0, 0.0, [det('1', 0.5)]),
+      frame(1, 0.2, []),
+      frame(2, 0.4, [det('1', 0.52)]),
+      frame(3, 0.9, [det('1', 0.51)]),
+    ]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].at).toBe(0);
+  });
+
+  it('extends lastSeen across continuous sightings without re-listing mid-shot', () => {
+    const entries = buildQueueEntries([
+      frame(0, 0.0, [det('1', 0.5)]),
+      frame(1, 0.5, [det('1', 0.51)]),
+      frame(2, 1.0, [det('1', 0.52)]),
+      frame(3, 1.5, [det('1', 0.53)]),
+      frame(4, 2.0, [det('1', 0.54)]),
+    ]);
+    expect(entries).toHaveLength(1);
+  });
+
+  it('lists a new entrance after an absence >= gapSec and includes flag decisions', () => {
+    const entries = buildQueueEntries([
+      frame(0, 0.0, [det('1', 0.5)]),
+      frame(1, 0.4, [det('2', null, 'flag')]),
+      frame(2, 0.8, [det('3', null)]),
+      frame(3, 1.0, [det('1', 0.5)]),
+    ]);
+    expect(entries.map((e) => ({ id: e.contestantId, at: e.at, word: e.word }))).toEqual([
+      { id: 1, at: 0.0, word: '清楚' },
+      { id: 2, at: 0.4, word: '已核對' },
+      { id: 1, at: 1.0, word: '清楚' },
+    ]);
   });
 });

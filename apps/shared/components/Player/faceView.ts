@@ -1,4 +1,5 @@
-import type { FaceDetection } from '../../types';
+import type { FaceDetection, FrameData } from '../../types';
+import { detectionWord, isFlagDecision } from '../../lib/bands';
 
 /** A detection's name on screen. Nickname first: it is what the ledger and 名冊 lead with. */
 export function faceName(face: FaceDetection): string {
@@ -34,4 +35,55 @@ export function squareCrop(
 /** A moment's position along the reel, as a percentage. Zero until the duration is known. */
 export function tickPercent(time: number, duration: number): number {
   return duration > 0 ? Math.min(100, (time / duration) * 100) : 0;
+}
+
+export interface QueueEntry {
+  at: number;
+  contestantId: number;
+  name: string;
+  word: string;
+  /** Enough of the source detection to crop the face from the reel. */
+  frameNumber: number;
+  detectionIndex: number;
+  bbox: [number, number, number, number];
+}
+
+/**
+ * Contestant entrances for the `待播` queue. A contestant only re-enters after being absent
+ * for at least `gapSec` seconds, so a single dropped frame does not re-list them.
+ */
+export function buildQueueEntries(
+  frames: FrameData[] | undefined,
+  gapSec = 1.0,
+  limit = 600,
+): QueueEntry[] {
+  if (!frames) return [];
+  const sorted = [...frames].sort((a, b) => a.timestamp - b.timestamp);
+  const out: QueueEntry[] = [];
+  const lastSeen = new Map<number, number>();
+
+  for (const frame of sorted) {
+    (frame.detections ?? []).forEach((d, detectionIndex) => {
+      if (d.contestant_id == null) return;
+      if (!(d.match_score != null || isFlagDecision(d))) return;
+      const id = Number(d.contestant_id);
+      const prevAt = lastSeen.get(id);
+      lastSeen.set(id, frame.timestamp);
+      if (prevAt === undefined || frame.timestamp - prevAt >= gapSec) {
+        if (out.length < limit) {
+          out.push({
+            at: frame.timestamp,
+            contestantId: id,
+            name: d.contestant_nickname || d.contestant_name || `#${id}`,
+            word: detectionWord(d),
+            frameNumber: frame.frame_number,
+            detectionIndex,
+            bbox: d.bbox,
+          });
+        }
+      }
+    });
+  }
+
+  return out;
 }

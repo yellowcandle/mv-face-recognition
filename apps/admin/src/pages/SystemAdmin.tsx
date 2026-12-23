@@ -11,7 +11,7 @@ import {
   videoShortName,
 } from '@mv/shared';
 import type { Contestant, FlaggedFace, Video } from '@mv/shared';
-import { useIsEdge } from '../useIsEdge';
+import { edgeFromStatus, isEdgeStatus, useSystemStatus, type SystemStatus } from '../useIsEdge';
 
 /** The processed-videos payload also carries reel dimensions; the shared type does not. */
 type Reel = Video & {
@@ -19,17 +19,6 @@ type Reel = Video & {
   width?: number;
   height?: number;
 };
-
-interface SystemStatus {
-  status?: string;
-  mode?: string;
-  chromadb_connected?: boolean;
-  model_loaded?: boolean;
-  services_running?: boolean;
-  contestant_count?: number;
-  video_count?: number;
-  processing_jobs?: number;
-}
 
 interface LabelSummary {
   video_id: string;
@@ -47,24 +36,13 @@ const LABELS_QUERY_KEY = ['labels'] as const;
 
 function runtimeMode(status: SystemStatus | undefined): 'EDGE' | 'LOCAL' | '—' {
   if (!status) return '—';
-  if (status.mode === 'edge') return 'EDGE';
-  if (status.mode === 'local') return 'LOCAL';
-  return status.chromadb_connected !== undefined ? 'EDGE' : 'LOCAL';
+  return isEdgeStatus(status) ? 'EDGE' : 'LOCAL';
 }
 
 /** 管理 — the read model and the runbook, in one cabinet. */
 export function SystemAdmin() {
-  const isEdge = useIsEdge();
-  const statusQuery = useQuery<SystemStatus>({
-    queryKey: ['system-status'],
-    queryFn: async () => {
-      const res = await fetch('/api/system/status');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as SystemStatus;
-    },
-    staleTime: 60 * 1000,
-    retry: false,
-  });
+  const statusQuery = useSystemStatus();
+  const isEdge = edgeFromStatus(statusQuery);
 
   const videosQuery = useVideos('', { includeTests: true });
   const contestantsQuery = useContestants();

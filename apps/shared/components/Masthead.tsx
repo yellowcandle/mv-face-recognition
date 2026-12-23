@@ -2,6 +2,10 @@ import type { ReactNode } from 'react';
 
 interface MastheadProps {
   title: string;
+  /** Optional editorial kicker printed above the display title. */
+  overline?: string;
+  /** Add a heavy top editorial rule above the masthead. */
+  rule?: boolean;
   /** The one line under the title saying what this page is for. */
   hint?: string;
   /** Right slot alignment. Text sits on the baseline (`end`); a lone button centres. */
@@ -12,16 +16,31 @@ interface MastheadProps {
   fill?: boolean;
 }
 
-/** The page head every page shares: 32px title, a hint under it, and a right-hand slot. */
-export function Masthead({ title, hint, align = 'end', children, fill = false }: MastheadProps) {
+/** The page head every page shares: editorial overline, display title, hint, and right-hand slot. */
+export function Masthead({
+  title,
+  overline,
+  rule = false,
+  hint,
+  align = 'end',
+  children,
+  fill = false,
+}: MastheadProps) {
   return (
     <div
       className={`flex flex-row flex-wrap justify-between gap-x-6 gap-y-3 ${
         align === 'center' ? 'items-center' : 'items-end'
-      }`}
+      } ${rule ? 'border-t-2 border-carbon-deep pt-4' : ''}`}
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="font-kai text-[32px] font-normal leading-tight text-carbon-deep">{title}</h1>
+        {overline ? (
+          <span className="font-mono text-[12px] font-bold tracking-wide text-stamp">
+            {overline}
+          </span>
+        ) : null}
+        <h1 className="font-serif text-[32px] font-black leading-tight text-carbon-deep sm:text-[38px]">
+          {title}
+        </h1>
         {hint ? <p className="font-kai text-[14px] text-carbon-soft">{hint}</p> : null}
       </div>
       {children ? (
