@@ -62,6 +62,17 @@ export function ledgerRows(
     );
 }
 
+/** Pick the first face URL that has not already failed; returns null once all candidates fail. */
+export function pickFaceSrc(
+  crop: string | null,
+  portrait: string | null,
+  failed: ReadonlySet<string>,
+): string | null {
+  if (crop && !failed.has(crop)) return crop;
+  if (portrait && !failed.has(portrait)) return portrait;
+  return null;
+}
+
 /** A first-to-last span as percentages of the reel; null while the duration is unknown. */
 export function spanPercent(
   first: number,

@@ -7,3 +7,5 @@ export { PlayerControls } from './PlayerControls';
 export { DetectionBar } from './DetectionBar';
 export { FlagDialog } from './FlagDialog';
 export { useAnnotations, getVideoRenderRect } from './useAnnotations';
+export { buildQueueEntries } from './faceView';
+export type { QueueEntry } from './faceView';

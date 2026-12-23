@@ -19,6 +19,7 @@ import {
 } from '@mv/shared';
 import type { Contestant, VideoInfo, VideoMetadata } from '@mv/shared';
 import { sheetPosition, slipTime } from '@mv/shared/lib/labelling';
+import { useIsEdge } from '../useIsEdge';
 
 // ---------------------------------------------------------------------------
 // labels/v2 — one verdict per TRACK, keyed by `tracker_id`. The tracker links a
@@ -333,6 +334,7 @@ function ContestantPicker({
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
 export function Labelling() {
+  const isEdge = useIsEdge() === true;
   const queryClient = useQueryClient();
   const { data: videos = [], isLoading: videosLoading } = useVideos('', { includeTests: true });
   const { data: contestantsRaw = [] } = useContestants();
@@ -780,6 +782,15 @@ export function Labelling() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [unsaved]);
 
+  // Labelling is blocked whenever the labels on disk cannot be read (a stale file, or a load
+  // failure) or the metadata is not under the current contract. A blocked page never writes, and
+  // its display derivations never show another video's labels.
+  const blocked = conflict !== null || labelsLoadError || metadataIssue !== null;
+  const activeLabels = useMemo(
+    () => (hydratedFor === videoId && !blocked ? labels : {}),
+    [hydratedFor, videoId, blocked, labels],
+  );
+
   // ---- filters -----------------------------------------------------------
 
   const [query, setQuery] = useState('');
@@ -799,7 +810,7 @@ export function Labelling() {
         ? new Set(requestedTracks.split(',').map(Number))
         : null;
     const rows = tracks.filter((track) => {
-      const label = labels[track.key];
+      const label = activeLabels[track.key];
       if (sample && !sample.has(track.tracker_id)) return false;
       if (claimedOnly && !track.claim) return false;
       if (unlabelledOnly && label) return false;
@@ -826,7 +837,7 @@ export function Labelling() {
     return rows;
   }, [
     tracks,
-    labels,
+    activeLabels,
     query,
     unlabelledOnly,
     claimedOnly,
@@ -1020,7 +1031,7 @@ export function Labelling() {
     //   impostor   — verdict `not_a_contestant` while the matcher named the track anyway,
     //                i.e. the human label differs from the model's claim.
     for (const track of tracks) {
-      const label = labels[track.key];
+      const label = activeLabels[track.key];
       if (!label) continue;
       labelled++;
       counts[label.verdict]++;
@@ -1058,7 +1069,7 @@ export function Labelling() {
       missed,
       misnamed,
     };
-  }, [tracks, labels]);
+  }, [tracks, activeLabels]);
 
   const progressPct = tracks.length > 0 ? (rail.labelled / tracks.length) * 100 : 0;
   const gateReady = rail.labelled >= MIN_LABELS_FOR_GATE;
@@ -1066,7 +1077,7 @@ export function Labelling() {
   const impostorReady = rail.impostors >= MIN_IMPOSTORS_FOR_WORST;
 
   function chipText(key: string): string | null {
-    const label = labels[key];
+    const label = activeLabels[key];
     if (!label) return null;
     if (label.verdict === 'contestant') {
       const contestant = label.contestant_id ? contestantsById[label.contestant_id] : undefined;
@@ -1078,9 +1089,6 @@ export function Labelling() {
   }
 
   const visible = filtered.slice(0, visibleCount);
-  // Labelling is blocked whenever the labels on disk cannot be read (a stale file, or a load
-  // failure) or the metadata is not under the current contract. A blocked page never writes.
-  const blocked = conflict !== null || labelsLoadError || metadataIssue !== null;
   const labelable = metadataIssue === null;
   const loading = !videoId || metadataQuery.isLoading || labelsQuery.isLoading;
 
@@ -1095,7 +1103,9 @@ export function Labelling() {
               {saveState === 'saving' && '儲存中…'}
               {saveState === 'saved' && `已儲存${savedAt ? ` · ${slipTime(savedAt)}` : ''}`}
               {saveState === 'failed' && <span className="font-kai text-stamp">儲存失敗</span>}
-              {saveState === 'idle' && savedAt && `已存於磁碟 · ${slipTime(savedAt)}`}
+              {saveState === 'idle' &&
+                savedAt &&
+                `${isEdge ? '已存於雲端' : '已存於磁碟'} · ${slipTime(savedAt)}`}
             </span>
             {saveState === 'failed' && (
               <Button variant="secondary" size="sm" onClick={() => void save(labelsJson)}>
@@ -1132,7 +1142,8 @@ export function Labelling() {
         {conflict !== null && (
           <div className={BANNER}>
             <p className="font-kai text-[14px] text-stamp">
-              磁碟上的標註屬於另一次處理：標註已封鎖，不會寫入任何內容，也不會從頭開始。
+              {isEdge ? '雲端' : '磁碟上'}
+              的標註屬於另一次處理：標註已封鎖，不會寫入任何內容，也不會從頭開始。
             </p>
             <p className="font-kai text-[12px] text-ink-muted">{conflict}</p>
             <div className="grid grid-cols-1 gap-3 font-mono text-[12px] text-carbon sm:grid-cols-2">
@@ -1143,7 +1154,9 @@ export function Labelling() {
               </div>
               <div className="rounded-md border border-carbon-deep/13 p-2">
                 <div className="mb-1 font-kai text-ink-muted">標註檔</div>
-                <div className="break-all">local_output/labels/{videoId}_labels.json</div>
+                <div className="break-all">
+                  {isEdge ? `KV labels_${videoId}` : `local_output/labels/${videoId}_labels.json`}
+                </div>
                 <div className="text-ink-muted">
                   {file?.source ? (
                     <span>
@@ -1158,7 +1171,9 @@ export function Labelling() {
             </div>
             <p className="font-kai text-[12px] text-ink-muted">
               重新處理這條影片，或移除{' '}
-              <span className="break-all font-mono">local_output/labels/{videoId}_labels.json</span>{' '}
+              <span className="break-all font-mono">
+                {isEdge ? `KV labels_${videoId}` : `local_output/labels/${videoId}_labels.json`}
+              </span>{' '}
               以從頭標註這次處理。現有判定不會被改動。
             </p>
           </div>
@@ -1176,12 +1191,13 @@ export function Labelling() {
             {!labelsLoadExpired && (
               <div className={BANNER}>
                 <p className="font-kai text-[14px] text-stamp">
-                  標註已封鎖，直到標註檔可以讀取，以免儲存時蓋掉磁碟上已有的判定。
+                  標註已封鎖，直到標註檔可以讀取，以免儲存時蓋掉
+                  {isEdge ? '雲端' : '磁碟上'}已有的判定。
                 </p>
                 <p className="font-kai text-[12px] text-ink-muted">
                   修復或移走{' '}
                   <span className="break-all font-mono">
-                    local_output/labels/{videoId}_labels.json
+                    {isEdge ? `KV labels_${videoId}` : `local_output/labels/${videoId}_labels.json`}
                   </span>{' '}
                   後重試。在此之前不會寫入任何內容。
                 </p>
@@ -1202,8 +1218,14 @@ export function Labelling() {
               // An explicit choice wins over the auto-probe for the rest of the session.
               userPickedRef.current = true;
               setVideoId(e.target.value || null);
+              setLabels({});
+              setClearedLabels({});
               setHydratedFor(null);
               savedJsonRef.current = null;
+              setSaveState('idle');
+              setSaveError(null);
+              setSavedAt(null);
+              setSavedPath(null);
               closeSheet();
             }}
             className="field field-select w-28 max-sm:h-11"
@@ -1452,7 +1474,7 @@ export function Labelling() {
                       </span>
                     </button>
                     {/* The tile stays a button: the undo control sits beside it, not inside. */}
-                    {cleared && !labels[track.key] && (
+                    {cleared && !activeLabels[track.key] && (
                       <button
                         type="button"
                         disabled={blocked}
@@ -1587,7 +1609,7 @@ export function Labelling() {
                 </div>
               )}
               {/* The sheet stays open after a clear, so the undo has to live here as well. */}
-              {!labels[openTrack.key] && clearedLabels[openTrack.key] && (
+              {!activeLabels[openTrack.key] && clearedLabels[openTrack.key] && (
                 <div className="pt-1">
                   <Button
                     variant="ghost"

@@ -57,6 +57,7 @@ const STATUS_WORD: Record<FlaggedFace['status'], string> = {
 };
 
 const STATUS_TABS: FlaggedFace['status'][] = ['pending', 'accepted', 'rejected'];
+const TRAY_PAGE_SIZE = 200;
 
 /**
  * 待核 — the flag queue beside the sheet being decided: what the system saw against who it was
@@ -70,7 +71,12 @@ export function Flagging() {
   const [statusFilter, setStatusFilter] = useState<'all' | FlaggedFace['status']>('pending');
   const [videoFilter, setVideoFilter] = useState('');
   const [bandFilter, setBandFilter] = useState<'all' | Band>('all');
+  const [visibleCount, setVisibleCount] = useState(TRAY_PAGE_SIZE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setVisibleCount(TRAY_PAGE_SIZE);
+  }, [statusFilter, videoFilter, bandFilter]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [reassignTo, setReassignTo] = useState<string>('');
   const [reassignOpen, setReassignOpen] = useState(false);
@@ -145,8 +151,12 @@ export function Flagging() {
 
   function goNext() {
     if (!focused) return;
-    const next = filtered[filtered.findIndex((f) => f.id === focused.id) + 1];
-    if (next) setFocusedId(next.id);
+    const nextIndex = filtered.findIndex((f) => f.id === focused.id) + 1;
+    const next = filtered[nextIndex];
+    if (next) {
+      if (nextIndex >= visibleCount) setVisibleCount(nextIndex + 1);
+      setFocusedId(next.id);
+    }
   }
 
   function openReassign() {
@@ -184,7 +194,11 @@ export function Flagging() {
     const next = filtered.slice(i + 1).find((f) => f.status === 'pending');
     // A rejected write keeps the slip under the stamps, so 1/2 retries it instead of skipping it.
     if (!(await applyStatus(focused.id, status))) return;
-    if (next) setFocusedId(next.id);
+    if (next) {
+      const nextIndex = filtered.findIndex((f) => f.id === next.id);
+      if (nextIndex >= visibleCount) setVisibleCount(nextIndex + 1);
+      setFocusedId(next.id);
+    }
   }
 
   // Keyboard: 1 蓋印 / 2 作廢 / 3 改派 / ↓ 下一張. Silent while typing in a field or while any
@@ -528,7 +542,7 @@ export function Flagging() {
             ref={trayRef}
             className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3 max-lg:max-h-[50vh]"
           >
-            {filtered.slice(0, 200).map((face) => {
+            {filtered.slice(0, visibleCount).map((face) => {
               const isFocused = focused?.id === face.id;
               const c = contestantOf(face.contestant_id);
               const isPending = face.status === 'pending';
@@ -649,6 +663,19 @@ export function Flagging() {
                 </div>
               );
             })}
+            {visibleCount < filtered.length && (
+              <div className="flex justify-center py-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="max-sm:h-11"
+                  onClick={() => setVisibleCount((n) => n + TRAY_PAGE_SIZE)}
+                >
+                  再顯示 {Math.min(TRAY_PAGE_SIZE, filtered.length - visibleCount)} 張（尚餘{' '}
+                  {filtered.length - visibleCount}）
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -807,6 +834,7 @@ export function Flagging() {
                   >
                     {frame && streamUrl ? (
                       <video
+                        key={`${focused.video_id}-${frame.frame_number}`}
                         src={`${streamUrl}#t=${frame.timestamp}`}
                         preload="metadata"
                         muted

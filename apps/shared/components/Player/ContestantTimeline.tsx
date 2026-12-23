@@ -1,5 +1,6 @@
 import React, { useMemo, useCallback } from 'react';
 import { BAND_STAMP, bandFor, detectionWord } from '../../lib/bands';
+import { formatMmSs } from '../../lib/format';
 
 interface Appearance {
   timestamp: number;
@@ -98,8 +99,39 @@ export const ContestantTimeline = React.memo(function ContestantTimeline({
             </div>
 
             <div
+              role="slider"
+              tabIndex={duration > 0 ? 0 : -1}
+              aria-label={`${entry.data.contestant_info.nickname} 時間軸`}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(duration)}
+              aria-valuenow={Math.round(currentTime)}
+              aria-valuetext={formatMmSs(currentTime)}
               className="relative h-5 flex-1 cursor-pointer overflow-hidden rounded-xs bg-tint"
               onClick={(e) => handleBarClick(e, entry)}
+              onKeyDown={(e) => {
+                if (duration <= 0) return;
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  onSeek(
+                    Math.max(
+                      0,
+                      Math.min(duration, currentTime + (e.key === 'ArrowRight' ? 5 : -5)),
+                    ),
+                  );
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  onSeek(entry.segments[0]?.start ?? 0);
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  onSeek(entry.segments[entry.segments.length - 1]?.start ?? duration);
+                } else if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  const next =
+                    entry.segments.find((seg) => seg.start > currentTime + 0.2) ??
+                    entry.segments[0];
+                  if (next) onSeek(next.start);
+                }
+              }}
             >
               {entry.segments.map((seg, i) => {
                 if (duration <= 0) return null;

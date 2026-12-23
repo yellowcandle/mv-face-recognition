@@ -8,7 +8,7 @@ import {
   FrameFace,
   Masthead,
   VideoCanvas,
-  detectionWord,
+  buildQueueEntries,
   formatMmSs,
   getVideoRenderRect,
   isFlagDecision,
@@ -28,20 +28,9 @@ function nameOf(face: FaceDetection): string {
   return face.contestant_nickname || face.contestant_name || '—';
 }
 
-interface QueueEntry {
-  at: number;
-  contestantId: number;
-  name: string;
-  word: string;
-  /** Enough of the source detection to crop the face from the reel. */
-  frameNumber: number;
-  detectionIndex: number;
-  bbox: [number, number, number, number];
-}
-
 export function PlayerPage() {
   const [searchParams] = useSearchParams();
-  const { data: videos = [] } = useVideos();
+  const { data: videos = [], isLoading: videosLoading, error: videosError } = useVideos();
   const { data: contestants = [] } = useContestants();
 
   const requested = searchParams.get('video');
@@ -63,36 +52,8 @@ export function PlayerPage() {
 
   const matched = faces.filter((f) => f.matched && f.contestant_id != null);
 
-  /** Every time a contestant enters after being absent — the queue reads from this. */
-  const entries = useMemo<QueueEntry[]>(() => {
-    const frames = meta.metadata?.frame_data;
-    if (!frames) return [];
-    const sorted = [...frames].sort((a, b) => a.timestamp - b.timestamp);
-    const out: QueueEntry[] = [];
-    let previous = new Set<number>();
-    for (const frame of sorted) {
-      const now = new Set<number>();
-      (frame.detections ?? []).forEach((d, detectionIndex) => {
-        if (d.contestant_id == null) return;
-        const id = Number(d.contestant_id);
-        now.add(id);
-        if (!previous.has(id) && (d.match_score != null || isFlagDecision(d))) {
-          out.push({
-            at: frame.timestamp,
-            contestantId: id,
-            name: d.contestant_nickname || d.contestant_name || `#${id}`,
-            word: detectionWord(d),
-            frameNumber: frame.frame_number,
-            detectionIndex,
-            bbox: d.bbox,
-          });
-        }
-      });
-      previous = now;
-      if (out.length > 600) break;
-    }
-    return out;
-  }, [meta.metadata]);
+  /** Entrances after at least a brief absence — the queue reads from this. */
+  const entries = useMemo(() => buildQueueEntries(meta.metadata?.frame_data), [meta.metadata]);
 
   const queue = useMemo(
     () => entries.filter((e) => e.at > time + 0.4).slice(0, 6),
@@ -134,9 +95,16 @@ export function PlayerPage() {
 
   useEffect(() => {
     const onResize = () => forceLayout((n) => n + 1);
+    const container = containerRef.current;
+    const observer =
+      typeof ResizeObserver !== 'undefined' && container ? new ResizeObserver(onResize) : null;
+    if (observer && container) observer.observe(container);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [videosError]);
 
   const total = Math.max(96, contestants.length);
   const summary = meta.metadata?.processing_summary;
@@ -159,40 +127,58 @@ export function PlayerPage() {
           </div>
         </div>
 
-        <div
-          ref={containerRef}
-          className="relative aspect-[12/5] max-h-[calc(100vh-330px)] w-full overflow-hidden rounded bg-carbon-deep"
-        >
-          {video && (
-            <VideoCanvas
-              ref={canvasRef}
-              videoSrc={`${video.stream_url}`}
-              faces={faces}
-              showAnnotations={false}
-              containerRef={containerRef}
-              onTimeUpdate={setTime}
-              onLoadedMetadata={setDuration}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={() => setPlaying(false)}
-            />
-          )}
+        {videosError ? (
+          <div
+            role="alert"
+            className="border-y border-stamp/40 px-4 py-10 text-center font-kai text-[13px] text-stamp"
+          >
+            暫時讀不到影片清單，請稍後重試。
+          </div>
+        ) : (
+          <div
+            ref={containerRef}
+            className="relative aspect-[12/5] min-h-[160px] max-h-[max(200px,calc(100dvh-330px))] w-full overflow-hidden rounded bg-carbon-deep"
+          >
+            {video && (
+              <VideoCanvas
+                ref={canvasRef}
+                videoSrc={`${video.stream_url}`}
+                faces={faces}
+                showAnnotations={false}
+                containerRef={containerRef}
+                onTimeUpdate={setTime}
+                onLoadedMetadata={setDuration}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+              />
+            )}
 
-          {/* Slip tags, not bordered buttons: a name is filed against a frame. */}
-          {matched.map((face, i) => (
-            <div
-              key={i}
-              className="pointer-events-none absolute border-[1.5px] border-paper-light"
-              style={place(face.bbox)}
-            >
-              <div className="absolute -left-[1.5px] -top-7 flex h-6 flex-row items-center gap-1.5 whitespace-nowrap rounded-xs bg-paper-light px-1.5">
-                <span className="font-kai text-[14px] leading-none text-carbon-deep">
-                  {nameOf(face)}
-                </span>
+            {/* Slip tags, not bordered buttons: a name is filed against a frame. */}
+            {matched.map((face, i) => (
+              <div
+                key={i}
+                className="pointer-events-none absolute border-[1.5px] border-paper-light"
+                style={place(face.bbox)}
+              >
+                <div className="absolute -left-[1.5px] -top-7 flex h-6 flex-row items-center gap-1.5 whitespace-nowrap rounded-xs bg-paper-light px-1.5">
+                  <span className="font-kai text-[14px] leading-none text-carbon-deep">
+                    {nameOf(face)}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {video && meta.error ? (
+          <div
+            role="alert"
+            className="border-y border-stamp/40 py-2 font-kai text-[13px] text-stamp"
+          >
+            暫時讀不到這卷影片的辨識紀錄，請稍後重試。
+          </div>
+        ) : null}
 
         <div className="flex flex-row items-center gap-3 sm:gap-4">
           <Button
@@ -262,7 +248,11 @@ export function PlayerPage() {
           ))}
           {matched.length === 0 && (
             <span className="col-span-full font-kai text-[13px] text-ink-muted">
-              這一格沒有辨識到參賽者
+              {videosLoading || meta.loading
+                ? '正在調閱辨識紀錄…'
+                : videosError || meta.error
+                  ? null
+                  : '這一格沒有辨識到參賽者'}
             </span>
           )}
         </div>
@@ -337,7 +327,11 @@ export function PlayerPage() {
           ))}
           {queue.length === 0 && (
             <div className="py-6 font-kai text-[13px] leading-relaxed text-ink-muted">
-              本片再無新的出場紀錄。
+              {videosLoading || meta.loading
+                ? '正在調閱出場紀錄…'
+                : videosError || meta.error
+                  ? '暫時讀不到出場紀錄。'
+                  : '本片再無新的出場紀錄。'}
             </div>
           )}
         </div>

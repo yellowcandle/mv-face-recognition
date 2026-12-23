@@ -1,8 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { AdminErrorNotice } from './AdminErrorNotice';
 import { Masthead } from './Masthead';
 import { DetectionStamp, Stamp } from './Stamp';
-import { ledgerRows, spanPercent, type LedgerRow, type LedgerSort } from './ledgerRows';
+import {
+  ledgerRows,
+  pickFaceSrc,
+  spanPercent,
+  type LedgerRow,
+  type LedgerSort,
+} from './ledgerRows';
 import { useContestants } from '../hooks/useContestants';
 import { useVideos } from '../hooks/useVideos';
 import { BAND_CUTOFFS, bandFor } from '../lib/bands';
@@ -23,7 +30,7 @@ const LOOK = {
     // Phones scroll the page, as the viewer does; 最高分 and 出場時段 drop below sm.
     root: 'px-4 max-sm:h-auto sm:px-8',
     scroller: 'sm:min-h-0 sm:flex-1 sm:overflow-y-auto',
-    select: 'field field-select w-[260px] max-w-full max-sm:h-11',
+    select: 'field field-select w-[260px] max-w-full max-sm:h-11 max-sm:w-full',
     figures: 'border-b pb-4 max-sm:grid-cols-2 max-sm:gap-y-3',
     head: ['編號', '參賽者', '出場次數', '平均分', '最高分', '出場時段'],
     widths: [
@@ -46,7 +53,8 @@ const LOOK = {
     // Phones let the page scroll instead of boxing the table into a few rows.
     root: 'px-4 max-sm:h-auto max-sm:pt-6 sm:px-14',
     scroller: 'sm:min-h-0 sm:flex-1 sm:overflow-y-auto',
-    select: 'field field-select h-10 w-[260px] max-w-full text-[14px] text-carbon-deep',
+    select:
+      'field field-select h-10 w-[260px] max-w-full text-[14px] text-carbon-deep max-sm:w-full',
     figures: 'border-y py-3 max-sm:grid-cols-2 max-sm:gap-y-3',
     head: ['編號', '參賽者', '出場', '平均', '最高', '出現時段'],
     // 最高 and 出現時段 drop on phones so 參賽者 keeps room for a name.
@@ -115,10 +123,10 @@ function Face({
     variant === 'admin' && row.crop
       ? `/api/faces/crop?video_id=${encodeURIComponent(videoId)}&frame_number=${row.crop.frameNumber}&detection_index=${row.crop.detectionIndex}&width=64`
       : null;
-  const [failed, setFailed] = useState<string | null>(null);
-  const src = crop && crop !== failed ? crop : portrait;
-  const sized = src === portrait ? portraitSrc(src, 28) : src;
-  return src && src !== failed ? (
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+  const src = pickFaceSrc(crop, portrait, failed);
+  const sized = src && src === portrait ? portraitSrc(src, 28) : src;
+  return src ? (
     <img
       src={sized!}
       alt=""
@@ -126,8 +134,11 @@ function Face({
       className="size-7 shrink-0 rounded object-cover"
       onError={(e) => {
         // A failed resize retries the original once before the face is given up on.
-        if (e.currentTarget.src.includes('/cdn-cgi/image/')) e.currentTarget.src = src!;
-        else setFailed(src);
+        if (sized !== src && e.currentTarget.src.includes('/cdn-cgi/image/')) {
+          e.currentTarget.src = src;
+        } else {
+          setFailed((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
+        }
       }}
     />
   ) : (
@@ -141,7 +152,13 @@ function Face({
  */
 export function AnalyticsLedger({ variant }: { variant: Variant }) {
   const look = LOOK[variant];
-  const { data: videos = [] } = useVideos();
+  const {
+    data: videos = [],
+    isLoading: videosLoading,
+    isError: videosError,
+    error: videosFailure,
+    refetch: refetchVideos,
+  } = useVideos();
   const { data: contestants = [] } = useContestants();
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
   const [sortBy, setSortBy] = useState<LedgerSort>('appearances');
@@ -152,10 +169,14 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
     data: metadata,
     isLoading,
     isError,
+    error: metadataFailure,
+    refetch: refetchMetadata,
   } = useQuery<VideoMetadata>({
-    queryKey: ['video-metadata', videoId],
-    queryFn: async () => {
-      const res = await fetch(`/api/videos/metadata/dense/${encodeURIComponent(videoId)}`);
+    queryKey: ['dense-metadata', videoId],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`/api/videos/metadata/dense/${encodeURIComponent(videoId)}`, {
+        signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -197,7 +218,7 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
 
   return (
     <div className={`flex h-full min-h-0 flex-1 flex-col gap-4 pb-5 pt-8 ${look.root}`}>
-      <Masthead title="紀錄" hint="逐卷出場次數與配對分數">
+      <Masthead fill title="紀錄" hint="逐卷出場次數與配對分數">
         <select
           aria-label="影片"
           className={look.select}
@@ -258,7 +279,7 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
               type="button"
               aria-pressed={sortBy === key}
               onClick={() => setSortBy(key)}
-              className={`border-b-2 py-1 font-kai text-[14px] transition-colors ${
+              className={`inline-flex items-center border-b-2 py-1 font-kai text-[14px] transition-colors max-sm:min-h-11 ${
                 sortBy === key
                   ? 'border-stamp font-bold text-carbon-deep'
                   : 'border-transparent text-carbon-soft hover:text-carbon-deep'
@@ -273,12 +294,30 @@ export function AnalyticsLedger({ variant }: { variant: Variant }) {
         </div>
       )}
 
-      {isLoading ? (
+      {videosLoading || isLoading ? (
         <div className="py-16 text-center font-kai text-[14px] text-carbon-soft">正在調閱紀錄…</div>
+      ) : videosError ? (
+        variant === 'admin' ? (
+          <AdminErrorNotice
+            error={videosFailure}
+            label="讀不到影片清單"
+            onRetry={() => void refetchVideos()}
+          />
+        ) : (
+          <div className="py-16 text-center font-kai text-[14px] text-stamp">讀不到影片清單。</div>
+        )
       ) : isError ? (
-        <div className="py-16 text-center font-kai text-[14px] text-stamp">
-          讀不到這卷影片的紀錄。
-        </div>
+        variant === 'admin' ? (
+          <AdminErrorNotice
+            error={metadataFailure}
+            label="讀不到這卷影片的紀錄"
+            onRetry={() => void refetchMetadata()}
+          />
+        ) : (
+          <div className="py-16 text-center font-kai text-[14px] text-stamp">
+            讀不到這卷影片的紀錄。
+          </div>
+        )
       ) : rows.length === 0 ? (
         <div className="py-16 text-center font-kai text-[14px] text-carbon-soft">
           這卷影片沒有可核對的紀錄。

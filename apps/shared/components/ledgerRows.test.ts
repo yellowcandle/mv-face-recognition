@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { ContestantTimelineEntry, FrameData } from '../types';
-import { ledgerRows, spanPercent } from './ledgerRows';
+import { ledgerRows, pickFaceSrc, spanPercent } from './ledgerRows';
 
 const entry = (over: Partial<ContestantTimelineEntry>): ContestantTimelineEntry =>
   ({
@@ -163,6 +163,19 @@ describe('ledgerRows', () => {
 
   it('has no rows without a timeline', () => {
     expect(ledgerRows(undefined, 'appearances')).toEqual([]);
+  });
+});
+
+describe('pickFaceSrc', () => {
+  it('prefers crop, falls back to portrait, then stops at null without looping', () => {
+    const crop = '/api/faces/crop?video_id=1&frame_number=1&detection_index=0&width=64';
+    const portrait = '/portraits/1.webp';
+
+    expect(pickFaceSrc(crop, portrait, new Set())).toBe(crop);
+    expect(pickFaceSrc(crop, portrait, new Set([crop]))).toBe(portrait);
+    expect(pickFaceSrc(crop, portrait, new Set([crop, portrait]))).toBeNull();
+    expect(pickFaceSrc(null, portrait, new Set([portrait]))).toBeNull();
+    expect(pickFaceSrc(null, null, new Set())).toBeNull();
   });
 });
 

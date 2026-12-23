@@ -319,18 +319,12 @@ stub. Values live in the CSS (`apps/viewer/src/app.css`, `apps/admin/src/app.css
 
 - [ ] Store a decision time on flags; 最近核對 (the dashboard's recently-decided list) can only
       sort by filing time.
-- [ ] Add a warning to the deployed 處理 screen that job output stays in the HF bucket until the
-      pull-back script exists.
 - [ ] One accepted-flags document per reel, so a read is one get instead of a list per 200 ms
       poll, and the 200 limit stops being a global count (see Known state, `FLAG_READ_CEILING`).
       KV has no compare-and-swap, so concurrent accepts can race.
 - [ ] The local API's `/api/contestants/N/thumb/face` returns full 2048 px stills, and returns
       HTTP 200 even for a contestant with no references, so 缺 contestants get an image (the
       deployed copy is a 512px WebP crop).
-- [ ] Viewer 播放 queue re-lists anyone absent for one frame; its `R2` footer is hardcoded.
-- [ ] Viewer 首頁 treats a videos error as empty. Similarity errors show the no-data message.
-- [ ] 標註 rail keeps the previous video's labels while blocked. Appearance errors on 參賽者 read
-      as 沒有出場.
 - [ ] Draw and implement designs for states still only styled by analogy.
 - [ ] Viewer 播放 `待播` thumbnails seek the video one at a time: pre-make crops into R2 at
       publish, which `/api/faces/crop` already serves.

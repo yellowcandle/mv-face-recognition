@@ -130,18 +130,28 @@ export function useAnnotations(
     drawAnnotations();
   }, [drawAnnotations]);
 
-  // Redraw on window resize
+  // Redraw on window resize, container resize, and video metadata/dimension changes
   useEffect(() => {
     const handleResize = () => {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = requestAnimationFrame(drawAnnotations);
     };
+    const container = containerRef.current;
+    const video = videoRef.current;
+    const observer =
+      typeof ResizeObserver !== 'undefined' && container ? new ResizeObserver(handleResize) : null;
+    if (observer && container) observer.observe(container);
     window.addEventListener('resize', handleResize);
+    video?.addEventListener('loadedmetadata', handleResize);
+    video?.addEventListener('resize', handleResize);
     return () => {
+      observer?.disconnect();
       window.removeEventListener('resize', handleResize);
+      video?.removeEventListener('loadedmetadata', handleResize);
+      video?.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animFrameRef.current);
     };
-  }, [drawAnnotations]);
+  }, [containerRef, videoRef, drawAnnotations]);
 
   return { drawAnnotations };
 }

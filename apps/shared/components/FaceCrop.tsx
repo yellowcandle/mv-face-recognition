@@ -36,10 +36,10 @@ function setCropRouteState(state: CropRouteState): void {
   for (const notify of cropRouteListeners) notify(state);
 }
 
-/** An `<img>` error cannot say why; this asks once, then retires the primary path if it is gone. */
+/** Ask once, reusing the HTTP cache when crops exist, and retire the path on 404/410. */
 async function classifyCropRoute(src: string): Promise<void> {
   try {
-    const response = await fetch(src, { cache: 'no-store' });
+    const response = await fetch(src);
     setCropRouteState(response.status === 404 || response.status === 410 ? 'missing' : 'present');
   } catch {
     setCropRouteState('missing');
@@ -54,17 +54,32 @@ async function classifyCropRoute(src: string): Promise<void> {
  */
 const seekQueues = new Map<string, Promise<void>>();
 const videoPool = new Map<string, HTMLVideoElement>();
+const VIDEO_POOL_MAX = 3;
 
 function getVideo(streamUrl: string): HTMLVideoElement {
   let video = videoPool.get(streamUrl);
-  if (!video) {
-    video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'metadata';
-    video.src = streamUrl;
+  if (video) {
+    // Refresh LRU order.
+    videoPool.delete(streamUrl);
     videoPool.set(streamUrl, video);
+    return video;
   }
+  if (videoPool.size >= VIDEO_POOL_MAX) {
+    for (const [key, old] of videoPool) {
+      if (seekQueues.has(key)) continue;
+      videoPool.delete(key);
+      old.pause();
+      old.removeAttribute('src');
+      old.load();
+      break;
+    }
+  }
+  video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.src = streamUrl;
+  videoPool.set(streamUrl, video);
   return video;
 }
 
@@ -246,14 +261,20 @@ export function FaceCrop({
     };
   }, [claimant]);
 
+  // Probe once via fetch (GET) before mounting any crop <img>, so a missing crop route costs
+  // one 404 total instead of an <img> 404 followed by a duplicate fetch.
+  useEffect(() => {
+    if (!claimant || !primarySrc || cropRouteState !== 'unknown') return;
+    void classifyCropRoute(primarySrc);
+  }, [claimant, primarySrc]);
+
   const bboxKey = bbox && bbox.length === 4 ? bbox.join(',') : '';
   const canFallback = Boolean(streamUrl && timestamp != null && bboxKey);
   const cropKey = canFallback ? `${streamUrl}|${timestamp}|${bboxKey}|${width}` : '';
   const cached = cropKey ? cropCache.get(cropKey) : undefined;
 
-  const awaitingRoute = routeState === 'unknown' && !claimant && primarySrc !== null;
-  const primaryImgSrc =
-    primarySrc && !awaitingRoute && routeState !== 'missing' ? primarySrc : null;
+  const awaitingRoute = routeState === 'unknown' && primarySrc !== null;
+  const primaryImgSrc = primarySrc && routeState === 'present' ? primarySrc : null;
 
   // A different crop is a different image: forget the previous outcome.
   useEffect(() => {
@@ -303,7 +324,6 @@ export function FaceCrop({
             if (claimant) setCropRouteState('present');
           }}
           onError={() => {
-            if (claimant) void classifyCropRoute(primaryImgSrc);
             setFailedSrc(primaryImgSrc);
           }}
         />

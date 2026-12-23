@@ -24,7 +24,7 @@ type FiledVideo = Video & { duration?: number; height?: number };
  * and the faces that keep returning along the foot of the page.
  */
 export function Home() {
-  const { data, isLoading } = useVideos();
+  const { data, isLoading, error: videosError } = useVideos();
   const { data: coverage } = useCoverage();
 
   const videos: FiledVideo[] = data ?? [];
@@ -45,12 +45,16 @@ export function Home() {
       <div className="flex flex-col gap-8 lg:flex-row lg:gap-14">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-row items-end justify-between border-b border-carbon-deep/33 pb-3 font-kai text-[13px] leading-tight tabular-nums text-carbon-soft">
-            <span>{isLoading ? '—' : reelRange(videos.length)}</span>
+            <span>{isLoading || videosError ? '—' : reelRange(videos.length)}</span>
             <span>{summary ? `${summary.total} 位參賽者` : '—'}</span>
           </div>
 
           {isLoading ? (
             <div className="py-16 text-center font-kai text-[13px] text-ink-muted">正在調閱…</div>
+          ) : videosError ? (
+            <div className="border-b border-stamp/40 px-4 py-10 text-center font-kai text-[13px] text-stamp">
+              暫時讀不到影片清單，請稍後重試。
+            </div>
           ) : videos.length === 0 ? (
             <div className="border-b border-carbon-deep/13 px-4 py-14 text-center">
               <div className="font-kai text-[15px] text-carbon-deep">尚未有已處理影片</div>

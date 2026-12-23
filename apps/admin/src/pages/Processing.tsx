@@ -471,6 +471,15 @@ export function Processing() {
 
       {!jobsAvailable && <Banner>{LOCAL_API_OFFLINE_NOTICE}</Banner>}
 
+      {isEdge && (
+        <p className="border-y border-stamp/33 py-2 font-kai text-[13px] text-stamp">
+          雲端工作的輸出會留在 Hugging Face bucket（
+          <code className="font-mono">output/&lt;video_id&gt;/</code>
+          ），目前尚無自動拉回腳本；需手動複製回本機{' '}
+          <code className="font-mono">local_output/</code> 並執行發佈後才會上線。
+        </p>
+      )}
+
       {/* Poll failure: 重試 re-reads the listing; an expired session offers reload instead. */}
       <AdminErrorNotice error={jobsError} onRetry={retryJobs} label="無法讀取工作清單" />
 

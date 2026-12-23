@@ -31,6 +31,7 @@ function Slider({
   step,
   disabled,
   knob,
+  valueText,
   onChange,
 }: {
   label: string;
@@ -39,6 +40,7 @@ function Slider({
   step: number;
   disabled?: boolean;
   knob?: boolean;
+  valueText?: string;
   onChange: (value: number) => void;
 }) {
   const percent = tickPercent(value, max);
@@ -47,6 +49,7 @@ function Slider({
       <input
         type="range"
         aria-label={label}
+        aria-valuetext={valueText}
         className="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
         min={0}
         max={max}
@@ -88,6 +91,7 @@ export function PlayerControls({
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:h-10 sm:flex-nowrap">
       <div className="flex items-center gap-1">
         <button
+          type="button"
           className={STEP}
           onClick={() => onSkipSeconds(-5)}
           disabled={disabled}
@@ -97,6 +101,7 @@ export function PlayerControls({
           -5s
         </button>
         <button
+          type="button"
           className={STEP}
           onClick={() => onSkipFrames(-1)}
           disabled={disabled}
@@ -106,6 +111,7 @@ export function PlayerControls({
           <ChevronLeft size={16} aria-hidden />
         </button>
         <button
+          type="button"
           className="inline-flex size-11 sm:size-10 items-center justify-center rounded-md bg-carbon-deep text-paper-light transition-colors hover:bg-carbon disabled:cursor-not-allowed disabled:opacity-45"
           onClick={onTogglePlay}
           disabled={disabled}
@@ -114,6 +120,7 @@ export function PlayerControls({
           {isPlaying ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
         </button>
         <button
+          type="button"
           className={STEP}
           onClick={() => onSkipFrames(1)}
           disabled={disabled}
@@ -123,6 +130,7 @@ export function PlayerControls({
           <ChevronRight size={16} aria-hidden />
         </button>
         <button
+          type="button"
           className={STEP}
           onClick={() => onSkipSeconds(5)}
           disabled={disabled}
@@ -145,6 +153,7 @@ export function PlayerControls({
           step={0.1}
           disabled={disabled}
           knob
+          valueText={formatMmSs(currentTime)}
           onChange={onSeek}
         />
       </div>
@@ -169,7 +178,14 @@ export function PlayerControls({
           音量
         </span>
         <div className="w-16">
-          <Slider label="音量" value={volume} max={1} step={0.1} onChange={onVolumeChange} />
+          <Slider
+            label="音量"
+            value={volume}
+            max={1}
+            step={0.1}
+            valueText={`${Math.round(volume * 100)}%`}
+            onChange={onVolumeChange}
+          />
         </div>
       </div>
     </div>

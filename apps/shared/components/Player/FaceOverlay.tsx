@@ -60,9 +60,21 @@ export function FaceOverlay({
         // Screen readers hear the same thing the tooltip says.
         const announcement = action ? `${name}，${score}，${action}` : `${name}，${score}`;
 
+        if (!canFlag) {
+          return (
+            <div
+              key={i}
+              className="pointer-events-auto hover:bg-paper-light/10"
+              style={getBboxStyle(face.bbox)}
+              title={`${name} — ${score}`}
+            />
+          );
+        }
+
         return (
           <button
             key={i}
+            type="button"
             className={`pointer-events-auto cursor-pointer p-0 transition-colors ${
               isSelected || isBatchSelected ? 'bg-stamp/20' : 'hover:bg-paper-light/15'
             }`}
@@ -70,7 +82,7 @@ export function FaceOverlay({
             onClick={() => onFaceClick(face)}
             aria-label={announcement}
             aria-pressed={batchMode ? isBatchSelected : undefined}
-            title={action ? `${name} — ${score} — ${action}` : `${name} — ${score}`}
+            title={`${name} — ${score} — ${action}`}
           >
             {isBatchSelected && (
               <span className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-xs bg-stamp text-paper-light">

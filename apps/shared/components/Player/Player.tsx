@@ -56,6 +56,10 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
   const videoCanvasRef = useRef<VideoCanvasHandle>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const facesAbortRef = useRef<AbortController | null>(null);
+  const facesSeqRef = useRef(0);
+  const metadataAbortRef = useRef<AbortController | null>(null);
+  const filterAbortRef = useRef<AbortController | null>(null);
   // A flag can point at another video: the seek waits for that video's metadata to load.
   const pendingSeekRef = useRef<{ videoId: string; time: number } | null>(null);
 
@@ -144,15 +148,23 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
   const fetchFacesAtTime = useCallback(
     async (timestamp: number, video: Video | null = selectedVideo) => {
       if (!video) return;
+      facesAbortRef.current?.abort();
+      const controller = new AbortController();
+      facesAbortRef.current = controller;
+      const seq = ++facesSeqRef.current;
       try {
         const res = await fetch(
           `${apiBase}/api/faces/detect?video_id=${encodeURIComponent(video.id)}&timestamp=${timestamp}`,
+          { signal: controller.signal },
         );
+        if (controller.signal.aborted || seq !== facesSeqRef.current) return;
         if (res.ok) {
           const data = await res.json();
+          if (controller.signal.aborted || seq !== facesSeqRef.current) return;
           setDetectedFaces(data.faces || []);
         }
       } catch (e) {
+        if (controller.signal.aborted) return;
         console.error('Failed to fetch faces:', e);
       }
     },
@@ -161,14 +173,22 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
 
   const loadVideoMetadata = useCallback(
     async (videoId: string) => {
+      metadataAbortRef.current?.abort();
+      const controller = new AbortController();
+      metadataAbortRef.current = controller;
       try {
         const res = await fetch(
           `${apiBase}/api/videos/metadata/dense/${encodeURIComponent(videoId)}`,
+          { signal: controller.signal },
         );
+        if (controller.signal.aborted) return;
         if (res.ok) {
-          setVideoMetadata(await res.json());
+          const data = await res.json();
+          if (controller.signal.aborted) return;
+          setVideoMetadata(data);
         }
       } catch (e) {
+        if (controller.signal.aborted) return;
         console.error('Failed to load video metadata:', e);
       }
     },
@@ -192,16 +212,28 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
       clearInterval(pollingRef.current);
       pollingRef.current = null;
     }
+    facesAbortRef.current?.abort();
+    facesSeqRef.current += 1;
   }, []);
 
-  useEffect(() => () => stopPolling(), [stopPolling]);
+  useEffect(
+    () => () => {
+      stopPolling();
+      metadataAbortRef.current?.abort();
+      filterAbortRef.current?.abort();
+    },
+    [stopPolling],
+  );
 
   // --- Actions ---
 
   const handleSelectVideo = useCallback(
     async (video: Video) => {
       stopPolling();
+      filterAbortRef.current?.abort();
       setSelectedVideo(video);
+      setVideoMetadata(null);
+      setDuration(0);
       setIsPlaying(false);
       setCurrentTime(0);
       setDetectedFaces([]);
@@ -533,15 +565,21 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
 
   const handleFilterByContestant = useCallback(
     async (cId: number | null) => {
+      filterAbortRef.current?.abort();
       setFilterContestantId(cId);
       setContestantAppearances([]);
       if (cId === null || !selectedVideo) return;
+      const controller = new AbortController();
+      filterAbortRef.current = controller;
       try {
         const res = await fetch(
           `${apiBase}/api/recognition/results?video_id=${encodeURIComponent(selectedVideo.id)}&contestant_id=${cId}`,
+          { signal: controller.signal },
         );
+        if (controller.signal.aborted) return;
         if (res.ok) {
           const data = await res.json();
+          if (controller.signal.aborted) return;
           setContestantAppearances(
             (data.results || []).map((r: { timestamp: number }) => ({
               timestamp: r.timestamp,
@@ -550,6 +588,7 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
           );
         }
       } catch (e) {
+        if (controller.signal.aborted) return;
         console.error('Failed to load contestant appearances:', e);
       }
     },
@@ -615,6 +654,15 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
     setShowBatchFlagDialog(false);
     setFlagError(null);
   }, []);
+
+  useEffect(() => {
+    if (!showFlaggedPanel || showFlagDialog || showBatchFlagDialog) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowFlaggedPanel(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [showFlaggedPanel, showFlagDialog, showBatchFlagDialog]);
 
   // --- Render ---
 
@@ -846,12 +894,15 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
                     {contestantAppearances.map((a, i) => (
                       <button
                         key={i}
-                        className="absolute top-0 h-full w-0.5 bg-carbon-soft hover:bg-carbon-deep"
+                        type="button"
+                        className="group absolute top-0 flex h-full w-3 -translate-x-1/2 items-stretch justify-center"
                         style={{ left: `${tickPercent(a.timestamp, duration)}%` }}
                         onClick={() => handleSeek(a.timestamp)}
                         title={`跳到 ${formatMmSs(a.timestamp)}`}
                         aria-label={`跳到 ${formatMmSs(a.timestamp)}`}
-                      />
+                      >
+                        <span className="h-full w-0.5 bg-carbon-soft group-hover:bg-carbon-deep" />
+                      </button>
                     ))}
                     <div
                       className="pointer-events-none absolute top-0 h-full w-0.5 bg-stamp"
@@ -963,7 +1014,11 @@ export function Player({ mode, apiBase, initialVideoId = null }: PlayerProps) {
 
       {/* Flagged Faces Panel */}
       {canFlag && showFlaggedPanel && (
-        <div className="absolute right-0 top-0 z-40 flex h-full w-80 max-w-full flex-col border-l border-carbon-deep/33 bg-ground">
+        <div
+          role="dialog"
+          aria-label="已標記人臉"
+          className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-full flex-col border-l border-carbon-deep/33 bg-ground"
+        >
           <div className="flex items-center justify-between border-b border-carbon-deep/13 px-4 py-3">
             <h3 className="font-kai text-[18px] font-normal text-carbon-deep">已標記人臉</h3>
             <button

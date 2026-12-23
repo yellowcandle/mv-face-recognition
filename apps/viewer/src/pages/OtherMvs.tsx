@@ -137,7 +137,10 @@ function MvSection({
                     decoding="async"
                     className="h-7 w-7 shrink-0 rounded bg-tint object-cover object-[50%_22%]"
                     onError={(e) => {
-                      e.currentTarget.style.visibility = 'hidden';
+                      // A failed resize falls back to the original before hiding the portrait.
+                      if (e.currentTarget.src.includes('/cdn-cgi/image/'))
+                        e.currentTarget.src = portrait;
+                      else e.currentTarget.style.visibility = 'hidden';
                     }}
                   />
                 ) : (

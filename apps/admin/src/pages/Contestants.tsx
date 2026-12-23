@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import {
   AdminErrorNotice,
@@ -6,6 +6,7 @@ import {
   DetectionStamp,
   Masthead,
   Stamp,
+  assertOk,
   formatMmSs,
   isFlagDecision,
   useContestants,
@@ -55,6 +56,10 @@ export function Contestants() {
   const [appearances, setAppearances] = useState<Appearance[]>([]);
   const [stats, setStats] = useState<ContestantStats | null>(null);
   const [isLoadingAppearances, setIsLoadingAppearances] = useState(false);
+  const [appearancesError, setAppearancesError] = useState<unknown>(null);
+  const appearancesAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => appearancesAbortRef.current?.abort(), []);
 
   const roster = useMemo(
     () => withCoverage(contestants as Contestant[], coverage?.contestants),
@@ -74,33 +79,44 @@ export function Contestants() {
   }, [roster, searchQuery]);
 
   const loadAppearances = useCallback(async (contestant: Contestant) => {
+    appearancesAbortRef.current?.abort();
+    const controller = new AbortController();
+    appearancesAbortRef.current = controller;
+    setAppearancesError(null);
     setIsLoadingAppearances(true);
     try {
-      const res = await fetch(`/api/recognition/results?contestant_id=${contestant.id}`);
-      if (res.ok) {
-        const data = await res.json();
-        const results = data.results || data || [];
-        setAppearances(
-          results.map((r: Record<string, unknown>) => ({
-            video_id: String(r.video_id),
-            // The API's video_id is the reel's full name.
-            video_name: videoShortName(String(r.video_id)),
-            timestamp: r.timestamp as number,
-            match_score: (r.match_score ?? null) as number | null,
-            match_source: r.match_source as 'flag' | undefined,
-          })),
-        );
-        setStats({
-          total_appearances: results.length,
-          screen_time_seconds: results.length * 2,
-          videos_appeared_in: new Set(results.map((r: Record<string, unknown>) => r.video_id)).size,
-        });
-      }
-    } catch {
+      const res = await fetch(
+        `/api/recognition/results?contestant_id=${encodeURIComponent(contestant.id)}`,
+        { signal: controller.signal },
+      );
+      await assertOk(res);
+      const data = await res.json();
+      if (controller.signal.aborted) return;
+      const results = data.results || data || [];
+      setAppearances(
+        results.map((r: Record<string, unknown>) => ({
+          video_id: String(r.video_id),
+          // The API's video_id is the reel's full name.
+          video_name: videoShortName(String(r.video_id)),
+          timestamp: r.timestamp as number,
+          match_score: (r.match_score ?? null) as number | null,
+          match_source: r.match_source as 'flag' | undefined,
+        })),
+      );
+      setStats({
+        total_appearances: results.length,
+        screen_time_seconds: results.length * 2,
+        videos_appeared_in: new Set(results.map((r: Record<string, unknown>) => r.video_id)).size,
+      });
+    } catch (e) {
+      if (controller.signal.aborted) return;
       setAppearances([]);
       setStats(null);
+      setAppearancesError(e);
     } finally {
-      setIsLoadingAppearances(false);
+      if (appearancesAbortRef.current === controller) {
+        setIsLoadingAppearances(false);
+      }
     }
   }, []);
 
@@ -109,6 +125,7 @@ export function Contestants() {
       setSelectedId(c.id);
       setAppearances([]);
       setStats(null);
+      setAppearancesError(null);
       void loadAppearances(c);
     },
     [loadAppearances],
@@ -245,7 +262,10 @@ export function Contestants() {
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedId(null)}
+                onClick={() => {
+                  appearancesAbortRef.current?.abort();
+                  setSelectedId(null);
+                }}
                 className="rounded-md font-kai text-[13px] text-carbon-soft hover:text-stamp max-lg:h-11 max-lg:px-3"
               >
                 收起
@@ -305,6 +325,8 @@ export function Contestants() {
               <span className="font-mono text-[12px] tabular-nums text-ink-muted">
                 {isLoadingAppearances ? (
                   <span className="font-kai">調閱中…</span>
+                ) : appearancesError ? (
+                  '—'
                 ) : (
                   `${appearances.length} 筆`
                 )}
@@ -312,6 +334,14 @@ export function Contestants() {
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {!isLoadingAppearances && appearancesError ? (
+                <AdminErrorNotice
+                  error={appearancesError}
+                  label="讀不到出場紀錄"
+                  onRetry={() => void loadAppearances(selectedContestant)}
+                  className="my-2"
+                />
+              ) : null}
               {appearances.slice(0, 40).map((a, i) => (
                 <div
                   key={`${a.video_id}-${a.timestamp}-${i}`}
@@ -335,7 +365,7 @@ export function Contestants() {
                   )}
                 </div>
               ))}
-              {!isLoadingAppearances && appearances.length === 0 && (
+              {!isLoadingAppearances && !appearancesError && appearances.length === 0 && (
                 <div className="py-6 font-kai text-[13px] text-carbon-soft">沒有已記錄的出場。</div>
               )}
             </div>

@@ -13,6 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useFlaggedFaces } from '@mv/shared';
+import { isEdgeStatus, useSystemStatus } from '../useIsEdge';
 
 const sections = [
   {
@@ -42,41 +43,26 @@ const sections = [
 ];
 
 type Status = 'online' | 'offline' | 'checking';
-type ApiMode = 'local' | 'edge';
+type ApiMode = 'local' | 'edge' | null;
 
 export function AdminLayout() {
-  const [status, setStatus] = useState<Status>('checking');
-  const [mode, setMode] = useState<ApiMode>('local');
+  const statusQuery = useSystemStatus();
+  const status: Status = statusQuery.isPending
+    ? 'checking'
+    : statusQuery.isError
+      ? 'offline'
+      : 'online';
+  const mode: ApiMode = statusQuery.data
+    ? isEdgeStatus(statusQuery.data)
+      ? 'edge'
+      : 'local'
+    : null;
   const { data: flagged = [] } = useFlaggedFaces();
   const pending = flagged.filter((f) => f.status === 'pending').length;
   // Below lg the sidebar collapses into a disclosure under the top bar; a route change closes it.
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setMenuOpen(false), [pathname]);
-
-  useEffect(() => {
-    const check = async () => {
-      try {
-        const res = await fetch('/api/system/status');
-        if (!res.ok) {
-          setStatus('offline');
-          return;
-        }
-        const data = (await res.json()) as { mode?: string; chromadb_connected?: unknown };
-        setMode(
-          data.mode === 'edge' || (!data.mode && data.chromadb_connected !== undefined)
-            ? 'edge'
-            : 'local',
-        );
-        setStatus('online');
-      } catch {
-        setStatus('offline');
-      }
-    };
-    void check();
-    const id = setInterval(check, 30000);
-    return () => clearInterval(id);
-  }, []);
 
   return (
     <div className="flex h-full flex-col bg-ground lg:flex-row">
@@ -187,7 +173,7 @@ export function AdminLayout() {
                   : '檢查連線中'}
             </span>
             <span className="truncate font-mono text-[12px] text-ink-muted">
-              {mode === 'edge' ? window.location.host : '127.0.0.1:8000'}
+              {mode === 'edge' ? window.location.host : mode === 'local' ? '127.0.0.1:8000' : '—'}
             </span>
           </div>
         </div>

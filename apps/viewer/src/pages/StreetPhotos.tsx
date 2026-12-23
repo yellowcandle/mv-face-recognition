@@ -79,7 +79,11 @@ function Figure({ image }: { image: StreetImage }) {
                 height: `${(y2 - y1) * 100}%`,
               }}
             >
-              <span className="absolute -top-[16px] left-0 font-mono text-[12px] leading-none text-carbon-deep">
+              <span
+                className={`absolute left-0 font-mono text-[12px] leading-none text-carbon-deep ${
+                  y1 < 0.05 ? '-bottom-[15px]' : '-top-[16px]'
+                }`}
+              >
                 {face.i}
               </span>
             </span>
@@ -339,7 +343,7 @@ export function StreetPhotos() {
 
           <figure className="relative overflow-hidden rounded-md border border-carbon-deep/13 bg-tint">
             <img
-              src="/videos/reports/street-photos-2026-11-15/posed.jpg"
+              src={POSED_POST.image}
               alt="正面合照：十一人排排企，逐個框出面孔"
               width={POSED_FRAME.width}
               height={POSED_FRAME.height}
@@ -364,7 +368,11 @@ export function StreetPhotos() {
                     height: `${(y2 - y1) * 100}%`,
                   }}
                 >
-                  <span className="absolute -top-[16px] left-0 font-mono text-[12px] leading-none text-carbon-deep">
+                  <span
+                    className={`absolute left-0 font-mono text-[12px] leading-none text-carbon-deep ${
+                      y1 < 0.05 ? '-bottom-[15px]' : '-top-[16px]'
+                    }`}
+                  >
                     {face.i}
                   </span>
                 </span>
@@ -1001,7 +1009,7 @@ export function StreetPhotos() {
                     最差
                   </th>
                   <th scope="col" className={HEAD_CELL}>
-                    餘弦相對原生
+                    餘弦（0.5–1.0）
                   </th>
                 </tr>
               </thead>
