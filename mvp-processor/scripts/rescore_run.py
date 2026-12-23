@@ -296,7 +296,17 @@ def main() -> None:
     loaded = _load_runs(args.run, args.labels, args.labelled_metadata)
 
     if args.sweep_pooling:
+        if not loaded:
+            raise SystemExit(
+                f"No *_metadata.json + *_embeddings.npz runs found under --run {args.run}"
+            )
         labelled = [item for item in loaded if item[3] is not None]
+        if not labelled:
+            print(
+                "note: no labelled reels found; sweeping all loaded runs "
+                "(label columns will be zero)"
+            )
+            labelled = loaded
         _run_sweep(labelled, refs["embeddings"], refs["contestant_ids"], args.threshold)
         return
 
