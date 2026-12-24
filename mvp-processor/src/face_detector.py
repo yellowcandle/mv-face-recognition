@@ -221,7 +221,7 @@ class ContestantDatabase:
                 f"{len(contestant_ids)} contestant ids. {rebuild_hint}"
             )
 
-        # Count check only — hashing the photos on every load would be far too slow.
+        # Count check and recognizer consistency — hashing photos on every load is too slow.
         if manifest_path.exists():
             manifest = json.loads(manifest_path.read_text())
             if manifest.get("reference_count") != len(embeddings):
@@ -229,6 +229,15 @@ class ContestantDatabase:
                     f"Stale reference cache: {manifest_path} records "
                     f"{manifest.get('reference_count')} references but {cache_path} holds "
                     f"{len(embeddings)}. {rebuild_hint}"
+                )
+            manifest_rec = manifest.get("recognizer")
+            expected_rec = self.config.get("face_recognition", {}).get(
+                "recognizer", "buffalo_l"
+            )
+            if manifest_rec is not None and manifest_rec != expected_rec:
+                raise ValueError(
+                    f"Reference cache recognizer mismatch: manifest has {manifest_rec!r}, "
+                    f"config expects {expected_rec!r}. {rebuild_hint}"
                 )
         else:
             logger.warning(
@@ -274,9 +283,9 @@ class FaceDetector:
             "min_face_size", 20
         )  # Minimum face size in pixels
         self.enable_pose = bool(config["face_detection"].get("enable_pose", False))
-        rec_cfg = config.get("face_recognition") or {}
-        self.recognizer_name = str(rec_cfg.get("recognizer", "buffalo_l"))
-        self.recognizer_onnx = rec_cfg.get("recognizer_onnx")
+        from recognition_models import resolve_recognizer_config
+
+        self.recognizer_name, self.recognizer_onnx = resolve_recognizer_config(config)
         self._custom_encoder = None
         self._custom_det_app = None
         self.prev_frame_hash = None  # For frame difference detection
@@ -432,6 +441,7 @@ class FaceRecognizer:
         # Lowest raw cosine that counts as a recognition. Same direction as the match score, so
         # a higher threshold is stricter. See CONTEXT.md — "acceptance threshold".
         self.acceptance_threshold = config["face_recognition"]["acceptance_threshold"]
+        self.min_margin = float(config["face_recognition"].get("min_margin", 0.0))
 
     def recognize_faces(self, detections: List[FaceDetection]) -> List[FaceRecognition]:
         """
@@ -460,9 +470,12 @@ class FaceRecognizer:
                 # are already L2-normalized from InsightFace normed_embedding
                 best_match_idx = -1
                 best_distance = float("inf")
+                scores: List[float] = []
 
                 for idx, known_encoding in enumerate(known_encodings):
-                    distance = 1 - np.dot(detection.encoding, known_encoding)
+                    score = float(np.dot(detection.encoding, known_encoding))
+                    scores.append(score)
+                    distance = 1 - score
                     if distance < best_distance:
                         best_distance = distance
                         best_match_idx = idx
@@ -477,6 +490,23 @@ class FaceRecognizer:
 
                 if match_score > self.acceptance_threshold:
                     contestant_id = known_names[matched_index]
+                    if self.min_margin > 0.0:
+                        s1 = scores[matched_index]
+                        s2 = max(
+                            (
+                                s
+                                for idx, s in enumerate(scores)
+                                if known_names[idx] != contestant_id
+                            ),
+                            default=-1.0,
+                        )
+                        if (s1 - s2) < self.min_margin:
+                            logger.debug(
+                                f"Rejected ambiguous match for face at {detection.timestamp:.2f}s "
+                                f"(top={contestant_id}, s1={s1:.3f}, s2={s2:.3f}, "
+                                f"margin={s1 - s2:.3f})"
+                            )
+                            continue
                     contestant_info = self.contestant_db.get_contestant_info(
                         contestant_id
                     )
@@ -547,12 +577,30 @@ class FaceRecognizer:
             for det_idx, detection in enumerate(frame_detections):
                 try:
                     det_distances = distances[det_idx]
+                    det_scores = similarities[det_idx]
                     min_distance = np.min(det_distances)
                     match_score = 1 - min_distance
 
                     if match_score > self.acceptance_threshold:
-                        matched_index = np.argmin(det_distances)
+                        matched_index = int(np.argmin(det_distances))
                         contestant_id = known_names[matched_index]
+                        if self.min_margin > 0.0:
+                            s1 = float(det_scores[matched_index])
+                            s2 = max(
+                                (
+                                    float(det_scores[idx])
+                                    for idx, cid in enumerate(known_names)
+                                    if cid != contestant_id
+                                ),
+                                default=-1.0,
+                            )
+                            if (s1 - s2) < self.min_margin:
+                                logger.debug(
+                                    f"Rejected ambiguous batch match for face at "
+                                    f"{detection.timestamp:.2f}s (top={contestant_id}, "
+                                    f"s1={s1:.3f}, s2={s2:.3f}, margin={s1 - s2:.3f})"
+                                )
+                                continue
                         contestant_info = self.contestant_db.get_contestant_info(
                             contestant_id
                         )

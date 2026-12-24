@@ -17,6 +17,7 @@ from src.recognition_models import (  # noqa: E402
     OnnxFaceEncoder,
     get_recognizer_spec,
     preprocess_aligned_face,
+    resolve_recognizer_config,
 )
 
 
@@ -152,3 +153,68 @@ def test_build_reference_cache_records_recognizer_and_validates_onnx(tmp_path: P
 
     with pytest.raises(FileNotFoundError):
         brc.build([photos], out, recognizer="adaface", recognizer_onnx=tmp_path / "missing.onnx")
+
+
+def test_resolve_recognizer_config_defaults_and_expanduser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("ADAFACE_ONNX_PATH", raising=False)
+
+    assert resolve_recognizer_config({}) == ("buffalo_l", None)
+    assert resolve_recognizer_config({"face_recognition": {}}) == ("buffalo_l", None)
+
+    name, path = resolve_recognizer_config(
+        {
+            "face_recognition": {
+                "recognizer": "adaface",
+                "recognizer_onnx": "~/models/adaface.onnx",
+            }
+        }
+    )
+    assert name == "adaface"
+    assert path == tmp_path / "models" / "adaface.onnx"
+
+
+def test_resolve_recognizer_config_env_override_only_for_adaface(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("ADAFACE_ONNX_PATH", "~/env_override/ada.onnx")
+
+    ada_name, ada_path = resolve_recognizer_config(
+        {
+            "face_recognition": {
+                "recognizer": "adaface",
+                "recognizer_onnx": "/configured/path.onnx",
+            }
+        }
+    )
+    assert ada_name == "adaface"
+    assert ada_path == tmp_path / "env_override" / "ada.onnx"
+
+    buf_name, buf_path = resolve_recognizer_config(
+        {
+            "face_recognition": {
+                "recognizer": "buffalo_l",
+                "recognizer_onnx": "/configured/buffalo.onnx",
+            }
+        }
+    )
+    assert buf_name == "buffalo_l"
+    assert buf_path == Path("/configured/buffalo.onnx")
+
+
+def test_onnx_face_encoder_expands_tilde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    _write_tiny_encoder_onnx(models_dir / "tiny.onnx", out_dim=512)
+
+    encoder = OnnxFaceEncoder("~/models/tiny.onnx", spec="adaface")
+    assert encoder.onnx_path == models_dir / "tiny.onnx"
+    emb, raw_norm = encoder.encode_crop(np.full((112, 112, 3), 200, dtype=np.uint8))
+    assert emb.shape == (512,)
+    assert raw_norm > 0.0

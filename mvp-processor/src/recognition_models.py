@@ -88,6 +88,25 @@ def align_face_crop(
     return cv2.resize(crop, (input_size, input_size))
 
 
+def resolve_recognizer_config(config: dict) -> tuple[str, Path | None]:
+    """Resolve ``(recognizer_name, expanded_onnx_path_or_None)`` from pipeline config.
+
+    Reads ``face_recognition.recognizer`` (default ``"buffalo_l"``) and
+    ``face_recognition.recognizer_onnx``. When ``recognizer == "adaface"``, the
+    ``ADAFACE_ONNX_PATH`` environment variable overrides the configured path.
+    """
+    rec_cfg = config.get("face_recognition") or {}
+    name = str(rec_cfg.get("recognizer") or "buffalo_l").strip().lower()
+    raw_onnx = rec_cfg.get("recognizer_onnx")
+    if name == "adaface":
+        env_override = os.environ.get("ADAFACE_ONNX_PATH")
+        if env_override:
+            raw_onnx = env_override
+    if not raw_onnx:
+        return name, None
+    return name, Path(raw_onnx).expanduser()
+
+
 class OnnxFaceEncoder:
     """Runs a 512-d face recognition ONNX model via ONNX Runtime."""
 
@@ -99,7 +118,7 @@ class OnnxFaceEncoder:
     ) -> None:
         import onnxruntime as ort
 
-        self.onnx_path = Path(onnx_path)
+        self.onnx_path = Path(onnx_path).expanduser()
         if not self.onnx_path.is_file():
             raise FileNotFoundError(f"ONNX recognition model not found: {self.onnx_path}")
         self.spec = get_recognizer_spec(spec) if isinstance(spec, str) else spec
