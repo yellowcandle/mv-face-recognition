@@ -126,6 +126,8 @@ export interface VideoMetadata {
   recognition_config?: {
     acceptance_threshold: number;
     detection_model: string;
+    recognition_model?: string;
+    track_pooling_enabled?: boolean;
     band_cutoffs: { high: number; medium: number };
     provisional: boolean;
   };
