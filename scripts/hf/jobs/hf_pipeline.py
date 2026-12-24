@@ -11,6 +11,7 @@ Data lives in the bucket mounted at /mnt/data:
     videos/source/<id>/<sha>.mp4        (existing, written by scripts/hf/stage_sources.py)
     photos/reference/<id>/<sha>.jpg     (existing)
     models/home/.insightface/models/buffalo_l/   (uploaded once)
+    models/home/.insightface/models/adaface/adaface_ir_101.onnx  (auto-cached on first job)
     models/reference/                   (stage cache writes the npz+manifest here)
     output/<video_id>/...               (stage video writes metadata + renditions here)
 
@@ -39,6 +40,7 @@ WORK = Path(os.environ.get("JOB_WORK", "/work"))
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 REPO_SLUG = os.environ.get("REPO_SLUG", "yellowcandle/mv-face-recognition")
 REPO_REF = os.environ.get("REPO_REF", "main")
+ADAFACE_URL = "https://huggingface.co/yakhyo/uniface-weights/resolve/main/adaface_ir_101.onnx"
 
 # HOME must be writable and executable (uv installs a Python under it). The InsightFace
 # weights live in the bucket, so ~/.insightface is symlinked to the mount instead.
@@ -83,6 +85,39 @@ def prepare_home() -> None:
     link = home / ".insightface"
     if target.exists() and not link.exists():
         link.symlink_to(target)
+
+
+def ensure_adaface_model() -> None:
+    """Ensure adaface_ir_101.onnx is cached under the bucket's InsightFace dir.
+
+    Downloads to a PID-scoped sibling temp file and atomically replaces the
+    target so concurrent video jobs never read a partial ONNX file.
+    """
+    target = BUCKET / "models/home/.insightface/models/adaface/adaface_ir_101.onnx"
+    if target.is_file():
+        print(f"adaface model already cached at {target}", flush=True)
+        return
+    if not BUCKET.is_dir():
+        print(f"bucket mount {BUCKET} unavailable; skipping adaface download", flush=True)
+        return
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"cannot create {target.parent} ({exc}); skipping adaface download", flush=True)
+        return
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+    print(f"downloading {ADAFACE_URL} -> {target}", flush=True)
+    try:
+        urllib.request.urlretrieve(ADAFACE_URL, tmp)
+        tmp.replace(target)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    print(f"cached adaface model at {target}", flush=True)
+    home_link = Path(ENV["HOME"]) / ".insightface"
+    insightface_root = BUCKET / "models/home/.insightface"
+    if insightface_root.exists() and not home_link.exists():
+        home_link.symlink_to(insightface_root)
 
 
 def run(cmd: list[str], cwd: Path | None = None) -> None:
@@ -213,6 +248,7 @@ def stage_promoted() -> Path | None:
 
 def cache_stage() -> None:
     prepare_home()
+    ensure_adaface_model()
     repo = fetch_repo()
     python = install(repo)
     photos = stage_photos()
@@ -222,6 +258,7 @@ def cache_stage() -> None:
     command = [
         str(python),
         "scripts/build_reference_cache.py",
+        "--from-config",
         "--photos",
         str(photos),
         "--out",
@@ -234,6 +271,7 @@ def cache_stage() -> None:
 
 def video_stage(video_id: str) -> None:
     prepare_home()
+    ensure_adaface_model()
     repo = fetch_repo()
     python = install(repo)
     stage_common(repo)
