@@ -391,7 +391,7 @@ def pick_sources() -> dict[str, list[str]]:
     """video id -> local metadata files. One file per reel today; the caller still
     keeps the richest, which is what let the two generations coexist."""
     candidates: dict[str, list[str]] = {}
-    for path in sorted(glob.glob(os.path.join(NEW_FMT, "*.json"))):
+    for path in sorted(glob.glob(os.path.join(NEW_FMT, "*_metadata.json"))):
         vid = video_id_from(path)
         if vid:
             candidates.setdefault(vid, []).append(path)
