@@ -31,8 +31,8 @@ FIXTURES = REPO / "tests" / "fixtures" / "metadata"
 def local_reels() -> list[str]:
     # CI checks out no processed metadata (it is generated, not tracked), so the
     # committed fixture keeps this test exercising the real normaliser there.
-    paths = glob.glob(os.path.join(model.NEW_FMT, "*.json"))
-    paths += glob.glob(str(FIXTURES / "*.json"))
+    paths = glob.glob(os.path.join(model.NEW_FMT, "*_metadata.json"))
+    paths += glob.glob(str(FIXTURES / "*_metadata.json"))
     return [p for p in paths if model.video_id_from(p) is not None]
 
 
@@ -136,3 +136,15 @@ def test_validation_accepts_tracker_id() -> None:
     problems = model.validate_payload("33", payload)
 
     assert problems == []
+
+
+def test_pick_sources_ignores_progress_json(tmp_path: Path, monkeypatch: Any) -> None:
+    meta = tmp_path / "1-reel_metadata.json"
+    progress = tmp_path / "1-reel_progress.json"
+    meta.write_text("{}", encoding="utf-8")
+    progress.write_text('{"stages_seconds": {}}', encoding="utf-8")
+    monkeypatch.setattr(model, "NEW_FMT", str(tmp_path))
+
+    assert model.pick_sources() == {"1": [str(meta)]}
+    found = [p for p in local_reels() if p.startswith(str(tmp_path))]
+    assert found == [str(meta)]

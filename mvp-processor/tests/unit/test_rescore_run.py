@@ -61,3 +61,54 @@ def test_score_labels_outcomes():
         boxes_right=1, boxes_wrong=1, boxes_none=1,
         stranger_boxes_named=1, stranger_boxes_none=1,
     )
+
+
+def test_rescore_with_track_pooling_recovers_weak_track():
+    doc = {
+        "frame_data": [
+            {"frame_number": 0, "detections": [{**det(7), "det_score": 0.9}]},
+            {"frame_number": 1, "detections": [{**det(7), "det_score": 0.9}]},
+        ]
+    }
+    e0 = np.array([0.8, 0.6], dtype=np.float32)
+    e1 = np.array([0.8, -0.6], dtype=np.float32)
+    embeddings = {
+        "frame_number": np.array([0, 1]),
+        "detection_index": np.array([0, 0]),
+        "embeddings": np.stack([e0, e1]),
+    }
+    stats = rescore_run.rescore(
+        doc,
+        embeddings,
+        np.array([[1.0, 0.0]], dtype=np.float32),
+        np.array(["5"]),
+        0.85,
+        pool_tracks=True,
+    )
+    assert stats["filled"] == 2
+    assert [f["detections"][0]["contestant_id"] for f in doc["frame_data"]] == ["5", "5"]
+    assert all(f["detections"][0]["match_source"] == "track" for f in doc["frame_data"])
+
+
+def test_load_runs_skips_missing_labels_gracefully(tmp_path):
+    import json
+
+    run_dir = tmp_path / "run"
+    labels_dir = tmp_path / "labels"
+    run_dir.mkdir()
+    labels_dir.mkdir()
+    doc = {
+        "video_info": {"processing_date": "2026-01-01T00:00:00Z"},
+        "frame_data": [{"frame_number": 0, "detections": [det(0)]}],
+    }
+    (run_dir / "6-unlabelled_metadata.json").write_text(json.dumps(doc))
+    np.savez(
+        run_dir / "6-unlabelled_embeddings.npz",
+        frame_number=np.array([0], dtype=np.int32),
+        detection_index=np.array([0], dtype=np.int32),
+        embeddings=np.array([[1.0, 0.0]], dtype=np.float32),
+    )
+    loaded = rescore_run._load_runs(run_dir, labels_dir, run_dir)
+    assert len(loaded) == 1
+    assert loaded[0][0] == "6-unlabelled"
+    assert loaded[0][3] is None

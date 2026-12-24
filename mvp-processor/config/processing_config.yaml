@@ -29,12 +29,18 @@ face_detection:
 # Face Recognition — matching is max cosine over per-photo reference embeddings.
 # Scores are raw cosines throughout: higher = more similar, never rescaled.
 face_recognition:
+  # Pluggable 512-d recognition backbone (buffalo_l / glintr100 / adaface).
+  # ADAFACE_ONNX_PATH env var overrides recognizer_onnx when recognizer is "adaface".
+  recognizer: "adaface"
+  recognizer_onnx: "~/.insightface/models/adaface/adaface_ir_101.onnx"
   # Lowest raw cosine that counts as a recognition. Same direction as the match score, so a
-  # higher value is stricter. 0.412 sits on the measured 1% false-match boundary after
-  # reference curation (leave-one-out over the 638-reference cache: p99 impostor 0.412,
-  # max 0.445; genuine p05 0.377). Provisional until ground-truth labels exist — see
-  # scripts/band_cutoffs.py to recompute.
+  # higher value is stricter. 0.412 sits above the AdaFace 832-ref curated sweep 1% false-match
+  # boundary (p99 impostor 0.4098, max 0.4435, genuine p05 0.4381). Provisional until
+  # ground-truth labels exist — see scripts/band_cutoffs.py to recompute.
   acceptance_threshold: 0.412
+  # Single-frame margin tie-breaker: require (s1 - s2) >= min_margin against the best
+  # runner-up contestant.
+  min_margin: 0.015
   # Display bands, from the same sweep. `high` clears every impostor pair observed; `medium` is
   # the 1% boundary. Two cutoffs, so three bands, and `low` also covers an unmatched detection,
   # which has no score at all.
@@ -54,6 +60,13 @@ contestants:
 # Processing Settings for Dense Metadata
 processing:
   enable_tracking: true
+  enable_track_pooling: true
+  track_pooling:
+    pool_threshold: 0.445
+    min_frames: 2
+    min_margin: 0.05
+    weight_mode: "det_score"
+    reconcile_outliers: true
   smoothing_window: 5
   batch_size: 32
   parallel_processing: true

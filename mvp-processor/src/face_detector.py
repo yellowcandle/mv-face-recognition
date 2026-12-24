@@ -7,7 +7,7 @@ Using InsightFace buffalo_l model for 512-dim ArcFace embeddings
 import json
 import numpy as np
 from pathlib import Path
-from typing import List, Dict, Tuple
+from typing import List, Dict, Optional, Tuple
 import logging
 import os
 import threading
@@ -23,31 +23,48 @@ _insightface_app = None
 _insightface_lock = threading.Lock()
 
 
-def create_face_app(providers: List[str]):
-    """A prepared buffalo_l FaceAnalysis, set up for the fields this project reads.
+def create_face_app(
+    providers: List[str],
+    *,
+    model_name: str = "buffalo_l",
+    enable_pose: bool = False,
+    allowed_modules: Optional[List[str]] = None,
+):
+    """A prepared InsightFace FaceAnalysis, set up for the fields this project reads.
 
-    Only boxes, detection scores and embeddings are used, so landmarks and gender/age are not
-    loaded. ONNX Runtime's default thread count does not follow a job's CPU limit: on
-    `cpu-upgrade` (8 of 64 visible CPUs) it made 282 threads. These settings ran 14x faster
-    there on 60 frames, with identical boxes and detection scores.
+    By default only boxes, detection scores and embeddings are used, so landmarks and gender/age
+    are not loaded. Pass ``enable_pose=True`` to also load ``landmark_3d_68`` (populating
+    ``face.pose`` as ``(pitch, yaw, roll)`` in degrees). ONNX Runtime's default thread count does
+    not follow a job's CPU limit: on `cpu-upgrade` (8 of 64 visible CPUs) it made 282 threads.
+    These settings ran 14x faster there on 60 frames, with identical boxes and detection scores.
     """
     import onnxruntime as ort
     from insightface.app import FaceAnalysis
+
+    if "CUDAExecutionProvider" in providers and hasattr(ort, "preload_dlls"):
+        try:
+            ort.preload_dlls()
+        except Exception as exc:
+            logger.debug("onnxruntime.preload_dlls() failed: %s", exc)
+
+    modules = list(allowed_modules) if allowed_modules is not None else ["detection", "recognition"]
+    if enable_pose and "landmark_3d_68" not in modules:
+        modules.append("landmark_3d_68")
 
     options = ort.SessionOptions()
     # ponytail: fixed for cpu-upgrade; set INSIGHTFACE_THREADS on a different flavor.
     options.intra_op_num_threads = int(os.environ.get("INSIGHTFACE_THREADS", "8"))
     app = FaceAnalysis(
-        name="buffalo_l",
+        name=model_name,
         providers=providers,
-        allowed_modules=["detection", "recognition"],
+        allowed_modules=modules,
         sess_options=options,
     )
     app.prepare(ctx_id=0, det_size=(640, 640))
     return app
 
 
-def _get_insightface_app():
+def _get_insightface_app(enable_pose: bool = False):
     """Get or initialize the InsightFace FaceAnalysis singleton."""
     global _insightface_app
     if _insightface_app is not None:
@@ -58,9 +75,37 @@ def _get_insightface_app():
             providers = os.environ.get(
                 "INSIGHTFACE_PROVIDERS", "CoreMLExecutionProvider,CPUExecutionProvider"
             ).split(",")
-            _insightface_app = create_face_app(providers)
+            if enable_pose:
+                _insightface_app = create_face_app(providers, enable_pose=True)
+            else:
+                _insightface_app = create_face_app(providers)
             logger.info("InsightFace buffalo_l model initialized")
     return _insightface_app
+
+
+def _extract_pose(face: object) -> Optional[Tuple[float, float, float]]:
+    """Return (pitch, yaw, roll) degrees from an InsightFace face object if present."""
+    raw = getattr(face, "pose", None)
+    if raw is None:
+        return None
+    try:
+        vals = tuple(float(v) for v in raw)
+    except (TypeError, ValueError):
+        return None
+    if len(vals) != 3:
+        return None
+    return (vals[0], vals[1], vals[2])
+
+
+def _extract_embedding_norm(face: object) -> Optional[float]:
+    """Return L2 norm of the unnormalized InsightFace embedding if present."""
+    raw = getattr(face, "embedding", None)
+    if raw is None:
+        return None
+    arr = np.asarray(raw, dtype=np.float32)
+    if arr.size == 0:
+        return None
+    return float(np.linalg.norm(arr))
 
 
 @dataclass
@@ -79,6 +124,8 @@ class FaceDetection:
     timestamp: float
     frame_number: int
     det_score: float = 0.0  # the detector's own face confidence, not a match score
+    pose: Optional[Tuple[float, float, float]] = None  # (pitch, yaw, roll) degrees
+    embedding_norm: Optional[float] = None  # pre-L2-norm magnitude (quality proxy)
 
 
 @dataclass
@@ -174,7 +221,7 @@ class ContestantDatabase:
                 f"{len(contestant_ids)} contestant ids. {rebuild_hint}"
             )
 
-        # Count check only — hashing the photos on every load would be far too slow.
+        # Count check and recognizer consistency — hashing photos on every load is too slow.
         if manifest_path.exists():
             manifest = json.loads(manifest_path.read_text())
             if manifest.get("reference_count") != len(embeddings):
@@ -182,6 +229,15 @@ class ContestantDatabase:
                     f"Stale reference cache: {manifest_path} records "
                     f"{manifest.get('reference_count')} references but {cache_path} holds "
                     f"{len(embeddings)}. {rebuild_hint}"
+                )
+            manifest_rec = manifest.get("recognizer")
+            expected_rec = self.config.get("face_recognition", {}).get(
+                "recognizer", "buffalo_l"
+            )
+            if manifest_rec is not None and manifest_rec != expected_rec:
+                raise ValueError(
+                    f"Reference cache recognizer mismatch: manifest has {manifest_rec!r}, "
+                    f"config expects {expected_rec!r}. {rebuild_hint}"
                 )
         else:
             logger.warning(
@@ -226,7 +282,39 @@ class FaceDetector:
         self.min_face_size = config["face_detection"].get(
             "min_face_size", 20
         )  # Minimum face size in pixels
+        self.enable_pose = bool(config["face_detection"].get("enable_pose", False))
+        from recognition_models import resolve_recognizer_config
+
+        self.recognizer_name, self.recognizer_onnx = resolve_recognizer_config(config)
+        self._custom_encoder = None
+        self._custom_det_app = None
         self.prev_frame_hash = None  # For frame difference detection
+
+    def _get_detection_backend(self):
+        """Return (app, optional OnnxFaceEncoder) honoring config's pluggable recognizer."""
+        if not self.recognizer_onnx:
+            app = (
+                _get_insightface_app(enable_pose=True)
+                if self.enable_pose
+                else _get_insightface_app()
+            )
+            return app, None
+        if self._custom_encoder is None or self._custom_det_app is None:
+            from recognition_models import OnnxFaceEncoder
+
+            providers = os.environ.get(
+                "INSIGHTFACE_PROVIDERS", "CoreMLExecutionProvider,CPUExecutionProvider"
+            ).split(",")
+            modules = ["detection"]
+            if self.enable_pose:
+                modules.append("landmark_3d_68")
+            self._custom_det_app = create_face_app(providers, allowed_modules=modules)
+            self._custom_encoder = OnnxFaceEncoder(
+                self.recognizer_onnx,
+                spec=self.recognizer_name,
+                providers=providers,
+            )
+        return self._custom_det_app, self._custom_encoder
 
     def detect_faces(
         self, frame: np.ndarray, timestamp: float, frame_number: int
@@ -243,7 +331,7 @@ class FaceDetector:
             List of FaceDetection objects
         """
         try:
-            app = _get_insightface_app()
+            app, custom_encoder = self._get_detection_backend()
             faces = app.get(frame)
 
             if not faces:
@@ -285,12 +373,24 @@ class FaceDetector:
                     )
                     continue
 
+                if custom_encoder is not None:
+                    encoding, emb_norm = custom_encoder.encode_face(
+                        frame,
+                        getattr(face, "kps", None),
+                        bbox=(float(x1), float(y1), float(x2), float(y2)),
+                    )
+                else:
+                    encoding = face.normed_embedding
+                    emb_norm = _extract_embedding_norm(face)
+
                 detection = FaceDetection(
                     bbox=(fx1, fy1, fx2, fy2),
-                    encoding=face.normed_embedding,
+                    encoding=encoding,
                     timestamp=timestamp,
                     frame_number=frame_number,
                     det_score=float(face.det_score),
+                    pose=_extract_pose(face),
+                    embedding_norm=emb_norm,
                 )
                 detections.append(detection)
 
@@ -341,6 +441,7 @@ class FaceRecognizer:
         # Lowest raw cosine that counts as a recognition. Same direction as the match score, so
         # a higher threshold is stricter. See CONTEXT.md — "acceptance threshold".
         self.acceptance_threshold = config["face_recognition"]["acceptance_threshold"]
+        self.min_margin = float(config["face_recognition"].get("min_margin", 0.0))
 
     def recognize_faces(self, detections: List[FaceDetection]) -> List[FaceRecognition]:
         """
@@ -369,9 +470,12 @@ class FaceRecognizer:
                 # are already L2-normalized from InsightFace normed_embedding
                 best_match_idx = -1
                 best_distance = float("inf")
+                scores: List[float] = []
 
                 for idx, known_encoding in enumerate(known_encodings):
-                    distance = 1 - np.dot(detection.encoding, known_encoding)
+                    score = float(np.dot(detection.encoding, known_encoding))
+                    scores.append(score)
+                    distance = 1 - score
                     if distance < best_distance:
                         best_distance = distance
                         best_match_idx = idx
@@ -386,6 +490,23 @@ class FaceRecognizer:
 
                 if match_score > self.acceptance_threshold:
                     contestant_id = known_names[matched_index]
+                    if self.min_margin > 0.0:
+                        s1 = scores[matched_index]
+                        s2 = max(
+                            (
+                                s
+                                for idx, s in enumerate(scores)
+                                if known_names[idx] != contestant_id
+                            ),
+                            default=-1.0,
+                        )
+                        if (s1 - s2) < self.min_margin:
+                            logger.debug(
+                                f"Rejected ambiguous match for face at {detection.timestamp:.2f}s "
+                                f"(top={contestant_id}, s1={s1:.3f}, s2={s2:.3f}, "
+                                f"margin={s1 - s2:.3f})"
+                            )
+                            continue
                     contestant_info = self.contestant_db.get_contestant_info(
                         contestant_id
                     )
@@ -456,12 +577,30 @@ class FaceRecognizer:
             for det_idx, detection in enumerate(frame_detections):
                 try:
                     det_distances = distances[det_idx]
+                    det_scores = similarities[det_idx]
                     min_distance = np.min(det_distances)
                     match_score = 1 - min_distance
 
                     if match_score > self.acceptance_threshold:
-                        matched_index = np.argmin(det_distances)
+                        matched_index = int(np.argmin(det_distances))
                         contestant_id = known_names[matched_index]
+                        if self.min_margin > 0.0:
+                            s1 = float(det_scores[matched_index])
+                            s2 = max(
+                                (
+                                    float(det_scores[idx])
+                                    for idx, cid in enumerate(known_names)
+                                    if cid != contestant_id
+                                ),
+                                default=-1.0,
+                            )
+                            if (s1 - s2) < self.min_margin:
+                                logger.debug(
+                                    f"Rejected ambiguous batch match for face at "
+                                    f"{detection.timestamp:.2f}s (top={contestant_id}, "
+                                    f"s1={s1:.3f}, s2={s2:.3f}, margin={s1 - s2:.3f})"
+                                )
+                                continue
                         contestant_info = self.contestant_db.get_contestant_info(
                             contestant_id
                         )

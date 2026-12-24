@@ -13,6 +13,7 @@ videos/source/<id>/<sha>.mp4                   existing
 photos/reference/<id>/<sha>.jpg                existing (curated IG portraits)
 photos/historical/<id>/*.jpg                   extra appearances, merged into the cache build
 models/home/.insightface/models/buffalo_l/     uploaded once (326 MB)
+models/home/.insightface/models/adaface/adaface_ir_101.onnx  auto-cached atomically on first job (or pre-uploaded via `hf buckets sync ~/.insightface ...`)
 models/reference/                              job writes reference_embeddings.npz + manifest
 output/<video_id>/                             job writes metadata, renditions, thumbnails, galleries
 output/<video_id>/labels/                      labels carried onto that run (mvp-processor/scripts/carry_labels.py)
@@ -36,7 +37,11 @@ uv run --with "huggingface_hub>=1.8" python scripts/hf/jobs/submit.py
 ```
 
 It submits one `cache` job, waits for the reference embeddings to land in
-`models/reference/`, then submits five `video` jobs in parallel. Defaults: `cpu-upgrade`
+`models/reference/`, then submits five `video` jobs in parallel. Both `cache` and `video`
+stages use `adaface_ir_101` + track pooling as configured in `processing_config.yaml`
+(`build_reference_cache.py --from-config`). If `models/home/.insightface/models/adaface/adaface_ir_101.onnx`
+is not yet in the bucket, `hf_pipeline.py` downloads it atomically on the first job (or you can
+pre-upload it with `hf buckets sync ~/.insightface`). Defaults: `cpu-upgrade`
 (8 vCPU / 32 GB, $0.03/h). Use `--ref <commit>`, `--only 3`, `--skip-cache` or
 `--output-prefix runs/<name>` (keeps `output/` untouched) as needed.
 

@@ -1323,7 +1323,7 @@ async def _run_embedding_job(job_id: str, mode: str):
     try:
         if mode == "embedding-update":
             build = _script_import("build_reference_cache").build
-            await asyncio.to_thread(build, PHOTOS_DIR, EMBEDDINGS_DIR)
+            await asyncio.to_thread(build, PHOTOS_DIR, EMBEDDINGS_DIR, from_config=True)
             _references_per_contestant.cache_clear()
             job["current_video"] = "coverage.json"
             job["progress"] = 60

@@ -46,7 +46,9 @@ def _similar_vec(base, noise_scale=0.02, seed=None):
     return noisy / np.linalg.norm(noisy)
 
 
-def _write_reference_cache(photo_dir, contestant_ids, embeddings, reference_count=None):
+def _write_reference_cache(
+    photo_dir, contestant_ids, embeddings, reference_count=None, recognizer=None
+):
     """Write a synthetic reference_embeddings.npz + reference_manifest.json pair.
 
     *reference_count* defaults to the true row count; pass a different value to fake a
@@ -72,6 +74,8 @@ def _write_reference_cache(photo_dir, contestant_ids, embeddings, reference_coun
         "dropped": {},
         "references_per_contestant": {c: contestant_ids.count(c) for c in set(contestant_ids)},
     }
+    if recognizer is not None:
+        manifest["recognizer"] = recognizer
     (photo_dir / "reference_manifest.json").write_text(json.dumps(manifest))
 
 
@@ -573,3 +577,262 @@ class TestCreateFaceApp:
             fd.create_face_app(["CPUExecutionProvider"])
 
         assert analysis.call_args.kwargs["sess_options"].intra_op_num_threads == 4
+
+    def test_enable_pose_adds_landmark_3d_68_module(self):
+        import src.face_detector as fd
+
+        with patch("insightface.app.FaceAnalysis") as analysis:
+            fd.create_face_app(["CPUExecutionProvider"], enable_pose=True)
+
+        assert analysis.call_args.kwargs["allowed_modules"] == [
+            "detection",
+            "recognition",
+            "landmark_3d_68",
+        ]
+
+    def test_detect_faces_captures_optional_pose_and_embedding_norm(
+        self, sample_config, mock_app, base_embedding
+    ):
+        face_plain = MockFace(bbox=[100, 50, 200, 180], det_score=0.9, normed_embedding=base_embedding)
+        face_rich = MockFace(bbox=[250, 50, 350, 180], det_score=0.95, normed_embedding=base_embedding)
+        face_rich.pose = np.array([1.5, -22.0, 3.0], dtype=np.float32)
+        face_rich.embedding = base_embedding * 24.5
+        mock_app.get.return_value = [face_plain, face_rich]
+
+        with patch("src.face_detector._get_insightface_app", return_value=mock_app):
+            detector = FaceDetector(sample_config)
+            frame = np.zeros((480, 640, 3), dtype=np.uint8)
+            detections = detector.detect_faces(frame, timestamp=1.0, frame_number=0)
+
+        assert len(detections) == 2
+        assert detections[0].pose is None
+        assert detections[0].embedding_norm is None
+        assert detections[1].pose == pytest.approx((1.5, -22.0, 3.0))
+        assert detections[1].embedding_norm == pytest.approx(24.5, rel=1e-4)
+
+
+def _write_tiny_onnx_model(path, out_dim=512):
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    rng = np.random.RandomState(0)
+    weights = rng.randn(3, out_dim).astype(np.float32) * 3.0
+    w_init = numpy_helper.from_array(weights, name="W")
+    graph = helper.make_graph(
+        [
+            helper.make_node("GlobalAveragePool", ["input"], ["pooled"]),
+            helper.make_node("Flatten", ["pooled"], ["flat"], axis=1),
+            helper.make_node("MatMul", ["flat", "W"], ["output"]),
+        ],
+        "tiny-face-encoder",
+        [helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, 112, 112])],
+        [helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, out_dim])],
+        initializer=[w_init],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
+    model.ir_version = 8
+    onnx.save(model, str(path))
+    return path
+
+
+@pytest.mark.unit
+class TestRecognizerMigration:
+
+    def test_manifest_recognizer_mismatch_raises(self, sample_config, tmp_path):
+        photo_dir = tmp_path / "contestants"
+        ids = ["1", "2"]
+        embeddings = np.stack([_normalized_vec(seed=s) for s in (30, 31)])
+        _write_reference_cache(photo_dir, ids, embeddings, recognizer="buffalo_l")
+
+        cfg = _cache_config(sample_config, photo_dir, tmp_path)
+        cfg["face_recognition"] = {**cfg["face_recognition"], "recognizer": "adaface"}
+        db = ContestantDatabase(cfg)
+
+        with pytest.raises(
+            ValueError,
+            match="Reference cache recognizer mismatch: manifest has 'buffalo_l', config expects 'adaface'",
+        ):
+            db.build_face_encodings()
+
+    def test_manifest_without_recognizer_stays_compatible(self, sample_config, tmp_path):
+        photo_dir = tmp_path / "contestants"
+        ids = ["1", "2"]
+        embeddings = np.stack([_normalized_vec(seed=s) for s in (40, 41)])
+        _write_reference_cache(photo_dir, ids, embeddings)
+
+        cfg = _cache_config(sample_config, photo_dir, tmp_path)
+        cfg["face_recognition"] = {**cfg["face_recognition"], "recognizer": "adaface"}
+        db = ContestantDatabase(cfg)
+        db.build_face_encodings()
+
+        assert len(db.reference_encodings) == 2
+
+    def test_face_detector_custom_onnx_lazy_init_and_encode(
+        self, sample_config, tmp_path, monkeypatch
+    ):
+        monkeypatch.delenv("ADAFACE_ONNX_PATH", raising=False)
+        # Missing weights must NOT fail during __init__ (lazy initialization).
+        missing_cfg = dict(sample_config)
+        missing_cfg["face_recognition"] = {
+            **sample_config["face_recognition"],
+            "recognizer": "adaface",
+            "recognizer_onnx": str(tmp_path / "does_not_exist.onnx"),
+        }
+        lazy_detector = FaceDetector(missing_cfg)
+        assert lazy_detector.recognizer_name == "adaface"
+        assert lazy_detector._custom_encoder is None
+
+        onnx_path = _write_tiny_onnx_model(tmp_path / "ada_tiny.onnx", out_dim=512)
+        cfg = dict(sample_config)
+        cfg["face_recognition"] = {
+            **sample_config["face_recognition"],
+            "recognizer": "adaface",
+            "recognizer_onnx": str(onnx_path),
+        }
+
+        class _DetOnlyFace:
+            bbox = np.array([40.0, 40.0, 180.0, 180.0], dtype=np.float32)
+            det_score = 0.92
+            kps = None
+
+        fake_app = MagicMock()
+        fake_app.get.return_value = [_DetOnlyFace()]
+
+        with patch("src.face_detector.create_face_app", return_value=fake_app) as mock_create:
+            detector = FaceDetector(cfg)
+            frame = np.full((320, 320, 3), 200, dtype=np.uint8)
+            detections = detector.detect_faces(frame, timestamp=0.5, frame_number=15)
+
+        mock_create.assert_called_once()
+        assert mock_create.call_args.kwargs["allowed_modules"] == ["detection"]
+        assert len(detections) == 1
+        assert detections[0].encoding.shape == (512,)
+        assert float(np.linalg.norm(detections[0].encoding)) == pytest.approx(1.0, abs=1e-5)
+        assert detections[0].embedding_norm is not None and detections[0].embedding_norm > 0.0
+
+    def test_min_margin_rejects_ambiguous_ties_single_and_batch(self, sample_config):
+        # Construct orthogonal unit vectors e0, e1, e2 so cosines are exact.
+        e0 = np.zeros(512, dtype=np.float32)
+        e0[0] = 1.0
+        e1 = np.zeros(512, dtype=np.float32)
+        e1[1] = 1.0
+        e2 = np.zeros(512, dtype=np.float32)
+        e2[2] = 1.0
+
+        cfg = dict(sample_config)
+        cfg["face_recognition"] = {
+            "acceptance_threshold": 0.4,
+            "min_margin": 0.05,
+        }
+
+        db = ContestantDatabase(cfg)
+        db.face_encodings = {"1": np.atleast_2d(e0), "2": np.atleast_2d(e1)}
+        db.contestant_names = ["1", "2"]
+        db.contestants_info = {
+            "1": {"name": "Alice", "nickname": "A"},
+            "2": {"name": "Bob", "nickname": "B"},
+        }
+        db.flatten_references()
+
+        recognizer = FaceRecognizer(cfg, db)
+
+        # s1=0.71, s2=0.70 -> margin=0.01 < 0.05 => rejected
+        ambiguous = 0.71 * e0 + 0.70 * e1
+        ambiguous /= np.linalg.norm(ambiguous)
+        det_amb = FaceDetection(
+            bbox=(0.1, 0.1, 0.3, 0.3),
+            encoding=ambiguous,
+            timestamp=1.0,
+            frame_number=10,
+            det_score=0.9,
+        )
+        assert recognizer.recognize_faces([det_amb]) == []
+        assert recognizer.recognize_faces_batch([[det_amb]]) == [[]]
+
+        # Default min_margin=0.0 accepts the exact same detection.
+        default_cfg = dict(sample_config)
+        default_cfg["face_recognition"] = {"acceptance_threshold": 0.4}
+        default_rec = FaceRecognizer(default_cfg, db)
+        assert len(default_rec.recognize_faces([det_amb])) == 1
+        assert len(default_rec.recognize_faces_batch([[det_amb]])[0]) == 1
+
+        # Clear winner: s1=0.80, s2=0.60 -> margin=0.20 >= 0.05 => accepted
+        clear = 0.80 * e0 + 0.60 * e1
+        det_clear = FaceDetection(
+            bbox=(0.1, 0.1, 0.3, 0.3),
+            encoding=clear,
+            timestamp=2.0,
+            frame_number=20,
+            det_score=0.9,
+        )
+        single = recognizer.recognize_faces([det_clear])
+        batch = recognizer.recognize_faces_batch([[det_clear]])[0]
+        assert len(single) == 1 and single[0].contestant_id == "1"
+        assert len(batch) == 1 and batch[0].contestant_id == "1"
+
+        # Multiple refs for same contestant must NOT self-tie.
+        db_multi = ContestantDatabase(cfg)
+        db_multi.face_encodings = {"1": np.stack([e0, e0]), "2": np.atleast_2d(e2)}
+        db_multi.contestant_names = ["1", "2"]
+        db_multi.contestants_info = db.contestants_info
+        db_multi.flatten_references()
+        rec_multi = FaceRecognizer(cfg, db_multi)
+        det_same = FaceDetection(
+            bbox=(0.1, 0.1, 0.3, 0.3),
+            encoding=e0,
+            timestamp=3.0,
+            frame_number=30,
+            det_score=0.9,
+        )
+        assert len(rec_multi.recognize_faces([det_same])) == 1
+        assert len(rec_multi.recognize_faces_batch([[det_same]])[0]) == 1
+
+        # Single contestant in DB uses s2=-1.0 fallback => accepted.
+        db_one = ContestantDatabase(cfg)
+        db_one.face_encodings = {"1": np.atleast_2d(e0)}
+        db_one.contestant_names = ["1"]
+        db_one.contestants_info = {"1": {"name": "Alice", "nickname": "A"}}
+        db_one.flatten_references()
+        rec_one = FaceRecognizer(cfg, db_one)
+        assert len(rec_one.recognize_faces([det_same])) == 1
+        assert len(rec_one.recognize_faces_batch([[det_same]])[0]) == 1
+
+    def test_metadata_generator_emits_recognition_model_and_track_pooling(self):
+        from src.metadata_generator import MetadataGenerator
+
+        video_info = {"duration": 10.0, "width": 1280, "height": 720, "fps": 30.0}
+        cfg = {
+            "face_detection": {"model": "insightface"},
+            "face_recognition": {
+                "recognizer": "adaface",
+                "acceptance_threshold": 0.412,
+                "band_cutoffs": {"high": 0.445, "medium": 0.412},
+            },
+            "processing": {"enable_track_pooling": True},
+        }
+        meta = MetadataGenerator(cfg).generate_metadata(
+            video_info=video_info,
+            recognitions=[],
+            frame_data=[],
+            output_name="out",
+            thumbnail_paths=[],
+        )
+        assert meta["recognition_config"]["recognition_model"] == "adaface"
+        assert meta["recognition_config"]["track_pooling_enabled"] is True
+
+        default_cfg = {
+            "face_detection": {"model": "insightface"},
+            "face_recognition": {
+                "acceptance_threshold": 0.412,
+                "band_cutoffs": {"high": 0.445, "medium": 0.412},
+            },
+        }
+        default_meta = MetadataGenerator(default_cfg).generate_metadata(
+            video_info=video_info,
+            recognitions=[],
+            frame_data=[],
+            output_name="out",
+            thumbnail_paths=[],
+        )
+        assert default_meta["recognition_config"]["recognition_model"] == "buffalo_l"
+        assert default_meta["recognition_config"]["track_pooling_enabled"] is False

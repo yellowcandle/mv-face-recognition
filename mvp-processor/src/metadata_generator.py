@@ -71,11 +71,17 @@ class MetadataGenerator:
             "thumbnails": thumbnail_paths,
             "recognition_config": {
                 "detection_model": self.config["face_detection"]["model"],
+                "recognition_model": str(
+                    self.config["face_recognition"].get("recognizer", "buffalo_l")
+                ),
                 # What actually ran, read from config — not a constant copied from elsewhere.
                 "acceptance_threshold": self.config["face_recognition"][
                     "acceptance_threshold"
                 ],
                 "band_cutoffs": dict(self.config["face_recognition"]["band_cutoffs"]),
+                "track_pooling_enabled": bool(
+                    self.config.get("processing", {}).get("enable_track_pooling", False)
+                ),
                 # Ground-truth labels (ticket 006) re-derive these; until then they are
                 # measured guesses and the metadata says so.
                 "provisional": True,

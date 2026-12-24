@@ -23,19 +23,35 @@ import json
 import sys
 import logging
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
 import numpy as np
+import yaml
 
 logger = logging.getLogger(__name__)
 
 EMBED_DIM = 512
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config" / "processing_config.yaml"
 
 
-def iter_contestant_photos(photos_dir: Path):
+def load_recognizer_from_config(config_path: Path | None = None) -> tuple[str, Path | None]:
+    """Load recognizer name and optional ONNX path from processing_config.yaml."""
+    path = config_path if config_path is not None else DEFAULT_CONFIG
+    cfg = yaml.safe_load(path.read_text()) or {}
+    fr = cfg.get("face_recognition") or {}
+    recognizer = str(fr.get("recognizer", "buffalo_l"))
+    raw_onnx = fr.get("recognizer_onnx")
+    if recognizer == "adaface" and os.environ.get("ADAFACE_ONNX_PATH"):
+        raw_onnx = os.environ["ADAFACE_ONNX_PATH"]
+    onnx_path = Path(raw_onnx).expanduser() if raw_onnx else None
+    return recognizer, onnx_path
+
+
+def iter_contestant_photos(photos_dir: Path) -> "Iterator[tuple[str, Path]]":
     """Yield (contestant_id, path) for every photo, ordered by contestant number."""
     dirs = sorted(photos_dir.glob("contestant_*"), key=lambda p: int(p.name.split("_")[1]))
     for d in dirs:
@@ -94,7 +110,9 @@ def curate_references(
     return keep
 
 
-def load_promoted(promoted_dir: Path) -> tuple[list[np.ndarray], list[str], list[str], list[float]]:
+def load_promoted(
+    promoted_dir: Path, expected_recognizer: str | None = None
+) -> tuple[list[np.ndarray], list[str], list[str], list[float]]:
     """Accepted-flag vectors: (vectors, contestant_ids, paths, det_scores).
 
     These are not photos. Each one is the embedding of a detection a human accepted as contestant
@@ -106,7 +124,19 @@ def load_promoted(promoted_dir: Path) -> tuple[list[np.ndarray], list[str], list
     manifest_path = promoted_dir / "manifest.json"
     scores: dict[str, float] = {}
     if manifest_path.is_file():
-        for entry in json.loads(manifest_path.read_text()).get("vectors", []):
+        manifest = json.loads(manifest_path.read_text())
+        manifest_recognizer = manifest.get("recognizer")
+        if (
+            expected_recognizer is not None
+            and manifest_recognizer is not None
+            and manifest_recognizer != expected_recognizer
+        ):
+            raise SystemExit(
+                f"--promoted {promoted_dir} was built with recognizer {manifest_recognizer!r}, "
+                f"but cache expects {expected_recognizer!r}; refusing cross-space promoted vectors. "
+                f"Re-run scripts/promote_flags.py with --recognizer {expected_recognizer}."
+            )
+        for entry in manifest.get("vectors", []):
             scores[entry["path"]] = float(entry.get("det_score", 0.0))
 
     vectors, contestant_ids, paths, det_scores = [], [], [], []
@@ -127,18 +157,39 @@ def load_promoted(promoted_dir: Path) -> tuple[list[np.ndarray], list[str], list
 
 
 def build(
-    photos_dirs: list[Path],
+    photos_dirs: list[Path] | Path,
     out_dir: Path,
     promoted_dirs: list[Path] | None = None,
     include_conflicting: bool = False,
+    recognizer: str = "buffalo_l",
+    recognizer_onnx: Path | str | None = None,
+    from_config: bool = False,
 ) -> dict:
+    if isinstance(photos_dirs, Path):
+        photos_dirs = [photos_dirs]
+    else:
+        photos_dirs = list(photos_dirs)
+
+    resolved_onnx: Path | None = (
+        Path(recognizer_onnx).expanduser() if recognizer_onnx is not None else None
+    )
+    if from_config and resolved_onnx is None:
+        recognizer, resolved_onnx = load_recognizer_from_config()
+
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from face_detector import create_face_app
 
     providers = os.environ.get(
         "INSIGHTFACE_PROVIDERS", "CoreMLExecutionProvider,CPUExecutionProvider"
     ).split(",")
-    app = create_face_app(providers)
+    encoder = None
+    if resolved_onnx is not None:
+        from recognition_models import OnnxFaceEncoder
+
+        encoder = OnnxFaceEncoder(resolved_onnx, spec=recognizer, providers=providers)
+        app = create_face_app(providers, allowed_modules=["detection"])
+    else:
+        app = create_face_app(providers)
 
     entries = []
     for photos_dir in photos_dirs:
@@ -148,7 +199,9 @@ def build(
         entries.extend(found)
     logger.info("Encoding %d photos from %s", len(entries), ", ".join(str(d) for d in photos_dirs))
 
-    rows, cids, paths, nfaces, scores = [], [], [], [], []
+    rows: list[np.ndarray] = []
+    crops: list[np.ndarray] = []
+    cids, paths, nfaces, scores = [], [], [], []
     by_digest: dict[str, set[str]] = defaultdict(set)
     digests: list[str] = []
     dropped = {"unreadable": 0, "no_face": 0, "multi_face": 0, "duplicate": 0}
@@ -172,7 +225,16 @@ def build(
             dropped["multi_face"] += 1
             continue
 
-        rows.append(np.asarray(faces[0].normed_embedding, dtype=np.float32))
+        if encoder is not None:
+            crops.append(
+                encoder.align_face(
+                    image,
+                    getattr(faces[0], "kps", None),
+                    bbox=tuple(float(v) for v in faces[0].bbox),
+                )
+            )
+        else:
+            rows.append(np.asarray(faces[0].normed_embedding, dtype=np.float32))
         cids.append(cid)
         # Trees can both hold `contestant_<id>/`, so the stored path names its tree.
         owner = next(tree for tree in photos_dirs if tree in path.parents)
@@ -184,10 +246,14 @@ def build(
     # A photo filed under more than one contestant poisons every one of them.
     shared = {d for d, owners in by_digest.items() if len(owners) > 1}
     keep = [i for i, d in enumerate(digests) if d not in shared]
-    dropped["duplicate"] = len(rows) - len(keep)
+    dropped["duplicate"] = len(digests) - len(keep)
 
-    embeddings = np.stack([rows[i] for i in keep]).astype(np.float32)
-    embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
+    if encoder is not None:
+        embeddings, _norms = encoder.encode_crops([crops[i] for i in keep], batch_size=64)
+        embeddings = embeddings.astype(np.float32)
+    else:
+        embeddings = np.stack([rows[i] for i in keep]).astype(np.float32)
+        embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
     contestant_ids = np.array([cids[i] for i in keep])
     photo_paths = np.array([paths[i] for i in keep])
     kept_faces = np.array([nfaces[i] for i in keep])
@@ -199,7 +265,9 @@ def build(
     if promoted_dirs:
         vectors, promoted_ids, promoted_paths, promoted_scores = [], [], [], []
         for promoted_dir in promoted_dirs:
-            part_vectors, part_ids, part_paths, part_scores = load_promoted(promoted_dir)
+            part_vectors, part_ids, part_paths, part_scores = load_promoted(
+                promoted_dir, expected_recognizer=recognizer
+            )
             vectors.extend(part_vectors)
             promoted_ids.extend(part_ids)
             promoted_paths.extend(part_paths)
@@ -280,11 +348,12 @@ def build(
         det_scores=kept_scores,
     )
 
-    per_contestant = defaultdict(int)
+    per_contestant: dict[str, int] = defaultdict(int)
     for c in contestant_ids.tolist():
         per_contestant[c] += 1
     manifest = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "recognizer": recognizer,
         "photo_count": len(entries),
         "reference_count": int(len(embeddings)),
         "contestant_count": len(per_contestant),
@@ -322,9 +391,34 @@ def main() -> None:
         default=None,
         help="human-verified vectors from scripts/promote_flags.py; omit to build from photos only",
     )
+    ap.add_argument(
+        "--recognizer",
+        choices=("buffalo_l", "glintr100", "adaface"),
+        default="buffalo_l",
+        help="recognition backbone name (controls preprocessing and manifest metadata)",
+    )
+    ap.add_argument(
+        "--recognizer-onnx",
+        type=Path,
+        default=None,
+        help="optional path to an ONNX recognition checkpoint (uses detection-only SCRFD)",
+    )
+    ap.add_argument(
+        "--from-config",
+        action="store_true",
+        help="load recognizer and recognizer_onnx from config/processing_config.yaml when --recognizer-onnx is omitted",
+    )
     args = ap.parse_args()
 
-    m = build(args.photos, args.out, args.promoted, include_conflicting=args.include_conflicting)
+    m = build(
+        args.photos,
+        args.out,
+        args.promoted,
+        include_conflicting=args.include_conflicting,
+        recognizer=args.recognizer,
+        recognizer_onnx=args.recognizer_onnx,
+        from_config=args.from_config,
+    )
     print(
         f"\n{m['reference_count']} references across {m['contestant_count']} contestants "
         f"from {m['photo_count']} photos"
