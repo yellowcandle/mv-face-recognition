@@ -258,7 +258,8 @@ def track_detections(frames: list[dict], tracker_id: int) -> list[tuple[int, int
     found = []
     for frame in frames:
         for index, detection in enumerate(frame["detections"]):
-            if int(detection.get("tracker_id", -1)) == int(tracker_id):
+            tid = detection.get("tracker_id")
+            if tid is not None and int(tid) == int(tracker_id):
                 found.append((int(frame["frame_number"]), index, detection))
     return found
 
