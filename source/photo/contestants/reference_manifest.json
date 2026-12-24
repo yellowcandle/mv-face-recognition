@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-24T01:16:23+00:00",
+  "generated_at": "2026-12-24T14:45:19+00:00",
   "recognizer": "adaface",
-  "photo_count": 1160,
-  "reference_count": 976,
+  "photo_count": 1192,
+  "reference_count": 1008,
   "contestant_count": 96,
   "photo_trees": [
     "../local_output/photo-corpus/tree"
   ],
-  "photo_list_sha256": "0932d2e3c9b343291de45983d1d6f6afb06bf3cbaae9092baed6d966c5844699",
+  "photo_list_sha256": "a465577ad6eec51cd5d069b2a2aa1bfc49c453d1727eedc0656291c6b4f745c6",
   "dropped": {
     "unreadable": 0,
     "no_face": 71,
@@ -40,12 +40,12 @@
     "22": 13,
     "23": 7,
     "24": 18,
-    "25": 10,
+    "25": 14,
     "26": 18,
     "27": 15,
     "28": 8,
-    "29": 7,
-    "30": 7,
+    "29": 11,
+    "30": 11,
     "31": 6,
     "32": 8,
     "33": 16,
@@ -81,9 +81,9 @@
     "63": 8,
     "64": 6,
     "65": 4,
-    "66": 10,
+    "66": 14,
     "67": 2,
-    "68": 9,
+    "68": 13,
     "69": 11,
     "70": 8,
     "71": 6,
@@ -92,14 +92,14 @@
     "74": 5,
     "75": 7,
     "76": 7,
-    "77": 2,
+    "77": 8,
     "78": 9,
     "79": 5,
     "80": 5,
     "81": 14,
     "82": 13,
     "83": 11,
-    "84": 6,
+    "84": 12,
     "85": 6,
     "86": 14,
     "87": 30,
@@ -137,20 +137,20 @@
       {
         "path": "promoted_adaface/contestant_33/track_2-\u300a\u5168\u6c11\u9020\u661fIV\u300b\u4e3b\u984c_176.npy",
         "contestant_id": "33",
-        "own": 0.054,
+        "own": 0.053,
         "stranger": 0.499
       },
       {
         "path": "promoted_adaface/contestant_33/track_test-video-m_1.npy",
         "contestant_id": "33",
         "own": 0.106,
-        "stranger": 0.494
+        "stranger": 0.495
       },
       {
         "path": "promoted_adaface/contestant_44/track_4-\u300a\u5168\u6c11\u9020\u661fIV\u300b\u6975\u9650_640.npy",
         "contestant_id": "44",
         "own": 0.102,
-        "stranger": 0.55
+        "stranger": 0.549
       },
       {
         "path": "promoted_adaface/contestant_48/track_test-video-m_66.npy",
@@ -161,13 +161,13 @@
       {
         "path": "promoted_adaface/contestant_5/track_test-video-m_69.npy",
         "contestant_id": "5",
-        "own": 0.09,
+        "own": 0.091,
         "stranger": 0.254
       },
       {
         "path": "promoted_adaface/contestant_52/track_2-\u300a\u5168\u6c11\u9020\u661fIV\u300b\u4e3b\u984c_29.npy",
         "contestant_id": "52",
-        "own": 0.293,
+        "own": 0.294,
         "stranger": 0.299
       },
       {
@@ -180,18 +180,18 @@
         "path": "promoted_adaface/contestant_52/track_4-\u300a\u5168\u6c11\u9020\u661fIV\u300b\u6975\u9650_44.npy",
         "contestant_id": "52",
         "own": 0.156,
-        "stranger": 0.224
+        "stranger": 0.223
       },
       {
         "path": "promoted_adaface/contestant_73/track_2-\u300a\u5168\u6c11\u9020\u661fIV\u300b\u4e3b\u984c_6.npy",
         "contestant_id": "73",
         "own": 0.021,
-        "stranger": 0.326
+        "stranger": 0.325
       },
       {
         "path": "promoted_adaface/contestant_73/track_2-\u300a\u5168\u6c11\u9020\u661fIV\u300b\u4e3b\u984c_7.npy",
         "contestant_id": "73",
-        "own": 0.145,
+        "own": 0.144,
         "stranger": 0.247
       },
       {
@@ -227,7 +227,7 @@
       {
         "path": "promoted_adaface/contestant_91/track_test-video-m_55.npy",
         "contestant_id": "91",
-        "own": 0.101,
+        "own": 0.102,
         "stranger": 0.483
       },
       {
